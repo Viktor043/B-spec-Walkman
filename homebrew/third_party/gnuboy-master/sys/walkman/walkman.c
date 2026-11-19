@@ -8,7 +8,11 @@
  * Keys:  d-pad = d-pad (remapped when rotated), PLAY = A, OPTION = B, BACK tap = START, BACK held 2 s = quit,
  *        BT tap = SELECT, BT held 2 s = in-game menu (continue, save / load state, rotation, turbo factor, quit),
  *        VOL+/- = volume. HOLD switch on = TURBO (1.5x / 2x / 3x, game sound muted); keys keep working under HOLD.
- * Settings (rotation) are kept in walkman.cfg in the save directory. Logs the frame rate every 10 s.
+ * Settings: turbo in walkman.cfg in the save directory; the screen (normal / rotated) and the A/B swap per game
+ * (common/game_cfg.h: <savedir>/<rom>.cfg from the menu, else <rom>.cfg next to the ROM, else walkman.cfg's rotate).
+ * Quitting (BACK 2 s or the menu) saves state slot 9 and the next start continues from it ("resume 0" turns that
+ * off); the menu's "Restart game" starts over. The battery RAM (.sav) is also written every 10 s when it changed.
+ * Logs the frame rate every 10 s.
  * This file may be distributed under the terms of the GNU GPL (like gnuboy).
  */
 #undef _GNU_SOURCE
@@ -36,9 +40,13 @@
 #include "../../sound.h"
 #include "../../cpu.h"
 #include "../../hw.h"
+#include "../../mem.h"
+#include "../../emu.h"
+const char *loader_saveprefix(void);
 #define GFX_NO_FB_ALIAS
 #include "../../../../common/gfx.h"
 #include "../../../../common/game_i18n.h"
+#include "../../../../common/game_cfg.h"
 
 struct fb fb;
 struct pcm pcm;
@@ -54,6 +62,8 @@ static const int turbo_x10[] = { 15, 20, 30 };
 static int keyfd = -1, dsp = -1, vol = 14, sound = 1;
 static short *obuf;
 static char cfgpath[512];
+static struct game_cfg gc = { 0, 0, 1 };
+static unsigned char *sram_shadow;
 
 rcvar_t vid_exports[] = { RCV_END };
 rcvar_t joy_exports[] = { RCV_END };
@@ -66,12 +76,42 @@ static void load_cfg(void)
 	FILE *f = fopen(cfgpath, "r");
 	if (f) { if (fscanf(f, "rotate %d turbo %d", &rotate, &turbo_idx) < 1) rotate = 0; fclose(f); }
 	if (turbo_idx < 0 || turbo_idx > 2) turbo_idx = 1;
+	/* per game: the ROM is the last argument (the frontend runs before the loader has it) */
+	char cmd[1024] = "", *last = cmd;
+	FILE *c = fopen("/proc/self/cmdline", "r");
+	if (c) {
+		size_t n = fread(cmd, 1, sizeof cmd - 1, c); fclose(c); cmd[n] = 0;
+		for (size_t i = 0; i + 1 < n; i++) if (!cmd[i]) last = cmd + i + 1;
+	}
+	gc.screen = rotate;
+	if (*last) game_cfg_load(last, d, &gc);
+	rotate = gc.screen ? 1 : 0;
 }
 
 static void save_cfg(void)
 {
 	FILE *f = fopen(cfgpath, "w");
 	if (f) { fprintf(f, "rotate %d turbo %d\n", rotate, turbo_idx); fclose(f); sync(); }
+}
+
+static void post(int code, int pressed);
+/* quitting: keep the place (state slot 9), the next start continues from it */
+static void quit_game(void)
+{
+	if (gc.resume) state_save(9);
+	post(K_ESC, 1);
+}
+
+/* the battery RAM, written when it changed (a crash or a flat battery then loses at most 10 s) */
+static void sram_check(void)
+{
+	if (!mbc.batt || !mbc.ramsize || !ram.loaded) return;
+	size_t n = 8192 * (size_t)mbc.ramsize;
+	if (!sram_shadow) { sram_shadow = malloc(n); if (sram_shadow) memcpy(sram_shadow, ram.sbank, n); return; }
+	if (!memcmp(sram_shadow, ram.sbank, n)) return;
+	memcpy(sram_shadow, ram.sbank, n);
+	sram_save();
+	sync();
 }
 
 /* turbo: shorter frame period (gnuboy paces itself with framelen when pcm_submit returns 0), sound synthesis off */
@@ -243,25 +283,28 @@ static void menu_draw(const char *const *items, int n, int sel, const char *note
 static void game_menu(void)
 {
 	static const char *turbo_names[] = { "Turbo (HOLD): 1.5x", "Turbo (HOLD): 2x", "Turbo (HOLD): 3x" };
-	const char *items[6] = { "Resume", "Save state", "Load state", 0, 0, "Quit game" };
+	const char *items[8] = { "Resume", "Save state", "Load state", 0, 0, 0, "Restart game", "Quit game" };
 	int sel = 0;
 	const char *note = 0;
 	for (;;) {
 		items[3] = rotate ? "Screen: rotated" : "Screen: normal";
-		items[4] = turbo_names[turbo_idx];
-		menu_draw(items, 6, sel, note);
+		items[4] = gc.swap_ab ? "Buttons: PLAY = B" : "Buttons: PLAY = A";
+		items[5] = turbo_names[turbo_idx];
+		menu_draw(items, 8, sel, note);
 		note = 0;
 		int k = wait_key();
-		if (k == 3) sel = (sel + 5) % 6;
-		else if (k == 4) sel = (sel + 1) % 6;
+		if (k == 3) sel = (sel + 7) % 8;
+		else if (k == 4) sel = (sel + 1) % 8;
 		else if (k == 18) break;	/* BACK: continue */
 		else if (k == 0) {
 			if (sel == 0) break;
 			if (sel == 1) { state_save(0); note = "State saved"; }
 			if (sel == 2) { state_load(0); break; }
-			if (sel == 3) { rotate = !rotate; save_cfg(); }
-			if (sel == 4) { turbo_idx = (turbo_idx + 1) % 3; save_cfg(); if (turbo) { char b[16]; snprintf(b, sizeof b, "%d", 16743 * 10 / turbo_x10[turbo_idx]); char *v = b; rc_setvar("framelen", 1, &v); } }
-			if (sel == 5) { post(K_ESC, 1); break; }
+			if (sel == 3) { rotate = !rotate; gc.screen = rotate; game_cfg_save(&gc); }
+			if (sel == 4) { gc.swap_ab = !gc.swap_ab; game_cfg_save(&gc); }
+			if (sel == 5) { turbo_idx = (turbo_idx + 1) % 3; save_cfg(); if (turbo) { char b[16]; snprintf(b, sizeof b, "%d", 16743 * 10 / turbo_x10[turbo_idx]); char *v = b; rc_setvar("framelen", 1, &v); } }
+			if (sel == 6) { char p[620]; snprintf(p, sizeof p, "%s.009", loader_saveprefix()); unlink(p); emu_reset(); break; }
+			if (sel == 7) { quit_game(); break; }
 		}
 	}
 	memset(screen, 0, SW * SH * 2);
@@ -275,7 +318,10 @@ void ev_poll(int wait)
 	struct kev k;
 	static int first = 1;
 	if (keyfd < 0) return;
-	if (first) { first = 0; read_hold(); }	/* sound_reset has run by now: turbo can mute it safely */
+	if (first) {	/* sound_reset has run by now: turbo can mute it safely; the ROM is loaded: continue where we quit */
+		first = 0; read_hold();
+		if (gc.resume) { char p[620]; snprintf(p, sizeof p, "%s.009", loader_saveprefix()); if (!access(p, R_OK)) state_load(9); }
+	}	/* sound_reset has run by now: turbo can mute it safely */
 	while (read(keyfd, &k, sizeof k) == sizeof k) {
 		if (k.type != 1) continue;
 		int pressed = k.value == 0;	/* Sony driver: 0 = pressed, 1 = released */
@@ -290,8 +336,8 @@ void ev_poll(int wait)
 		case 4: post(K_DOWN, pressed); break;
 		case 2: post(K_LEFT, pressed); break;
 		case 1: post(K_RIGHT, pressed); break;
-		case 0: post('d', pressed); break;		/* A */
-		case 19: post('s', pressed); break;		/* OPTION = B */
+		case 0: post(gc.swap_ab ? 's' : 'd', pressed); break;		/* PLAY = A (B when swapped) */
+		case 19: post(gc.swap_ab ? 'd' : 's', pressed); break;		/* OPTION = B (A) */
 		case 18:	/* BACK: tap = START, hold 2 s = quit */
 			if (pressed) { back_held = 1; gettimeofday(&back_down, 0); }
 			else if (back_held) { back_held = 0; if (tap_frames > 0) post(tap_key, 0); post(K_ENTER, 1); tap_key = K_ENTER; tap_frames = 4; }
@@ -307,14 +353,14 @@ void ev_poll(int wait)
 	if (tap_frames > 0 && !--tap_frames) post(tap_key, 0);
 	if (bar_frames > 0 && !--bar_frames) draw_bar();
 	struct timeval now_t; gettimeofday(&now_t, 0);
-	if (back_held && (now_t.tv_sec - back_down.tv_sec) * 1000 + (now_t.tv_usec - back_down.tv_usec) / 1000 > 2000) { back_held = 0; post(K_ESC, 1); }
+	if (back_held && (now_t.tv_sec - back_down.tv_sec) * 1000 + (now_t.tv_usec - back_down.tv_usec) / 1000 > 2000) { back_held = 0; quit_game(); }
 	if (bt_held && (now_t.tv_sec - bt_down.tv_sec) * 1000 + (now_t.tv_usec - bt_down.tv_usec) / 1000 > 2000) { bt_held = 0; game_menu(); }
 	/* frame-rate log */
 	static struct timeval t0; static int frames;
 	struct timeval t; gettimeofday(&t, 0);
 	if (!t0.tv_sec) t0 = t;
 	frames++;
-	if (t.tv_sec - t0.tv_sec >= 10) { fprintf(stderr, "fps %.1f rotate %d sound %d\n", frames / (double)(t.tv_sec - t0.tv_sec), rotate, sound); fflush(stderr); frames = 0; t0 = t; }
+	if (t.tv_sec - t0.tv_sec >= 10) { sram_check(); fprintf(stderr, "fps %.1f rotate %d sound %d\n", frames / (double)(t.tv_sec - t0.tv_sec), rotate, sound); fflush(stderr); frames = 0; t0 = t; }
 }
 
 void joy_init() {}

@@ -1658,9 +1658,9 @@ void game_controls(int i)
 	char kind = game_kind[i];
 	const char *title = kind == 'n' ? "NES" : kind == 'd' ? "Doom" : kind == 'a' ? "Game Boy Advance" : "Game Boy";
 	const char *keys = kind == 'd' ? "PLAY fires · OPTION uses · VOL: strafe · BACK: menu, 2 s: quit"
-		: kind == 'n' ? "PLAY = A · OPTION = B · BACK = Start (2 s: quit)"
-		: kind == 'a' ? "PLAY = A · OPTION = B · VOL = L/R · BACK = Start (2 s: quit)"
-		: "PLAY = A · OPTION = B · BACK = Start (2 s: quit)";
+		: kind == 'n' ? "PLAY = A · OPTION = B · BACK = Start (2 s: quit) · BT = Select (2 s: menu)"
+		: kind == 'a' ? "PLAY = A · OPTION = B · VOL = L/R · BACK = Start (2 s: quit) · BT 2 s: menu"
+		: "PLAY = A · OPTION = B · BACK = Start (2 s: quit) · BT = Select (2 s: menu)";
 	message(title, games[i].name, keys);
 	msg_wait(6);
 }
@@ -1701,7 +1701,7 @@ static void games_menu(void)
 		if (access(bin, X_OK)) { message(title, "The emulator is missing from H:/HB/bin", ""); msg_wait(3); continue; }
 		int with_music = eng_playing();
 		const char *hint = kind == 'd' ? "PLAY fires · OPTION uses · BT runs · VOL: strafe · BACK: menu, 2 s: quit"
-			: kind == 'n' ? "PLAY = A · OPTION = B · BACK = Start (2 s: quit) · BT = Select"
+			: kind == 'n' ? "PLAY = A · OPTION = B · BACK = Start (2 s: quit) · BT 2 s: menu"
 			: kind == 'a' ? "PLAY = A · OPTION = B · VOL = L/R · BACK = Start (2 s: quit) · BT 2 s: menu"
 			: with_music ? "With your music on. BACK 2 s: quit. BT 2 s: menu." : "BACK 2 s: quit. BT 2 s: game menu.";
 		message(title, games[s].name, hint);

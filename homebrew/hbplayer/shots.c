@@ -2,6 +2,7 @@
  * RGB565 files, converted to PNG by shots.py / tests/run_tests.py. usage: shots RESDIR OUTDIR [MP3 with cover] [es|en]
  * In English every text drawn is checked: Spanish left untranslated goes to OUTDIR/untranslated.txt. */
 #include "hb.h"
+#include "game_i18n.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -259,14 +260,10 @@ int main(int argc, char **argv)
 	pc.meta = 1; pc.date = "12 jun 2026";
 	ui_st.playing = 2; scr_player(&pc, 1); save("12c_podcast_capitulos"); ui_st.playing = 1;
 	pc.chap = 0; pc.sleep_left = 0; scr_player(&pc, 1); save("12d_podcast_sin_capitulos");
-	/* in-game menu (drawn by gnuboy's backend with the same font/textures) */
+	/* in-game menu (common/game_i18n.h, as gnuboy / gba draw it): 8 rows with Buttons and Restart */
 	{
-		static const char *it[] = { "Resume", "Save state", "Load state", "Screen: rotated", "Quit game" };
-		struct img bar = gfx_tex(14, 4), status = gfx_tex(16, 0);
-		gfx_fill(0, 0, W, H, 0);
-		if (status.w) gfx_blit(status, 0, 0);
-		gfx_text(6, 4, "Game paused", 0xFFFF, 1);
-		for (int i = 0; i < 5; i++) { int y = 40 + i * 34; if (i == 3) gfx_blit(bar, 0, y); gfx_text(10, y + 3, it[i], i == 3 ? 0 : 0xFFFF, 1); }
+		static const char *it[] = { "Resume", "Save state", "Load state", "Screen: rotated", "Buttons: PLAY = A", "Turbo (HOLD): 2x", "Restart game", "Quit game" };
+		game_menu_draw(it, 8, 3, "State saved", "59.7 fps");
 		save("16_menu_del_juego");
 	}
 		scr_downloads("Reading Podnews (3/3)", "48 KB · 41 KB/s · 2 episodes..", 1, 1, 0, 0, 0, 0);

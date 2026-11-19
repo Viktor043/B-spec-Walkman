@@ -19,6 +19,8 @@
  *        (sound muted, 1 frame in 6 drawn); keys keep working under HOLD.
  * Saves: <savedir>/<rom name>.sav (battery save, written when it changes, checked every 5 s and on exit),
  *        <savedir>/<rom name>.ss0 (state slot 0). savedir = $HB_SAVEDIR or the ROM's folder.
+ *        Quitting writes <rom name>.ss9 and the next start continues from it (per-game "resume 0" turns that off;
+ *        the menu's "Restart game" starts over). Screen mode and the A/B swap are per game (common/game_cfg.h).
  * Memory: ROMs are loaded fully up to $HB_GBA_ROMMB MB (default 8, lowered if /proc/meminfo says memory is
  *        short); bigger ROMs are paged in from the file in 32 KB blocks (gpSP's own pager).
  * Logs the frame rate every 10 s to stderr. $HB_GBA_DRC=0 = interpreter only (debug).
@@ -49,6 +51,7 @@
 #include "gfx.h"
 #include "game_i18n.h"
 #include "keys.h"
+#include "game_cfg.h"
 
 extern unsigned gpsp_rom_buffer_mb;	/* patched gba_memory.c: 1 MB ROM buffers to allocate */
 
@@ -62,7 +65,8 @@ static const char *mode_names[] = { "Screen: landscape 1.33x", "Screen: landscap
 
 static uint16_t *screen;			/* /dev/fb/0, 240x320 RGB565 portrait */
 static int mode, vol = 14, sound = 1, turbo, quit_req, menu_req, keyfd = -1, dsp = -1, out_rate;
-static char rompath[512], savepath[600], statepath[600], cfgpath[600];
+static char rompath[512], savepath[600], statepath[600], cfgpath[600], resumepath[600], savedir_s[512];
+static struct game_cfg gc = { 0, 0, 1 };
 
 /* ---------------------------------------------------------------- misc */
 
@@ -355,8 +359,8 @@ static void input_poll_cb(void)
 		case K_DOWN: set_bit(RETRO_DEVICE_ID_JOYPAD_DOWN, pressed); break;
 		case K_LEFT: set_bit(RETRO_DEVICE_ID_JOYPAD_LEFT, pressed); break;
 		case K_RIGHT: set_bit(RETRO_DEVICE_ID_JOYPAD_RIGHT, pressed); break;
-		case K_PLAY: set_bit(RETRO_DEVICE_ID_JOYPAD_A, pressed); break;
-		case K_OPTION: set_bit(RETRO_DEVICE_ID_JOYPAD_B, pressed); break;
+		case K_PLAY: set_bit(gc.swap_ab ? RETRO_DEVICE_ID_JOYPAD_B : RETRO_DEVICE_ID_JOYPAD_A, pressed); break;
+		case K_OPTION: set_bit(gc.swap_ab ? RETRO_DEVICE_ID_JOYPAD_A : RETRO_DEVICE_ID_JOYPAD_B, pressed); break;
 		case K_VOLDN: set_bit(RETRO_DEVICE_ID_JOYPAD_L, pressed); break;
 		case K_VOLUP: set_bit(RETRO_DEVICE_ID_JOYPAD_R, pressed); break;
 		case K_BACK:	/* tap = START, hold 2 s = quit */
@@ -414,23 +418,24 @@ static void sram_save(int force)
 	else fprintf(stderr, "gba: cannot write %s: %s\n", savepath, strerror(errno));
 }
 
-static int state_save(void)
+static int state_save_to(const char *path)
 {
 	size_t n = retro_serialize_size();
 	void *b = n ? malloc(n) : 0;
-	int ok = b && retro_serialize(b, n) && write_file(statepath, b, n) == 0;
+	int ok = b && retro_serialize(b, n) && write_file(path, b, n) == 0;
 	free(b);
 	return ok;
 }
-
-static int state_load(void)
+static int state_load_from(const char *path)
 {
 	size_t n = retro_serialize_size();
 	void *b = n ? malloc(n) : 0;
-	int ok = b && read_file(statepath, b, n) == (long)n && retro_unserialize(b, n);
+	int ok = b && read_file(path, b, n) == (long)n && retro_unserialize(b, n);
 	free(b);
 	return ok;
 }
+static int state_save(void) { return state_save_to(statepath); }
+static int state_load(void) { return state_load_from(statepath); }
 
 /* ---------------------------------------------------------------- in-game menu (like gnuboy's) */
 
@@ -455,31 +460,34 @@ static void menu_draw(const char *const *items, int n, int sel, const char *note
 static void game_menu(void)
 {
 	char volname[32];
-	const char *items[6] = { "Resume", "Save state", "Load state", 0, 0, "Quit game" };
+	const char *items[8] = { "Resume", "Save state", "Load state", 0, 0, 0, "Restart game", "Quit game" };
 	int sel = 0;
 	const char *note = 0;
 	sram_save(0);
 	for (;;) {
 		items[3] = mode_names[mode];
-		snprintf(volname, sizeof volname, sound ? "Volumen: %d  < >" : "Volume: (muted)", vol);
+		snprintf(volname, sizeof volname, sound ? "Volume: %d  < >" : "Volume: (muted)", vol);
 		items[4] = volname;
-		menu_draw(items, 6, sel, note);
+		items[5] = gc.swap_ab ? "Buttons: PLAY = B" : "Buttons: PLAY = A";
+		menu_draw(items, 8, sel, note);
 		note = 0;
 		int k = wait_key();
-		if (k == K_UP) sel = (sel + 5) % 6;
-		else if (k == K_DOWN) sel = (sel + 1) % 6;
+		if (k == K_UP) sel = (sel + 7) % 8;
+		else if (k == K_DOWN) sel = (sel + 1) % 8;
 		else if (k == K_BACK) break;	/* continue */
 		else if (sel == 4 && (k == K_LEFT || k == K_RIGHT || k == K_PLAY)) {
 			if (k == K_LEFT) vol = vol > 0 ? vol - 1 : 0;
 			else vol = vol < 20 ? vol + 1 : (k == K_PLAY ? 0 : 20);
 			save_cfg();
 		} else if (sel == 3 && (k == K_LEFT || k == K_RIGHT || k == K_PLAY)) {
-			mode = (mode + (k == K_LEFT ? 2 : 1)) % 3; save_cfg();
+			mode = (mode + (k == K_LEFT ? 2 : 1)) % 3; gc.screen = mode; game_cfg_save(&gc);
 		} else if (k == K_PLAY) {
 			if (sel == 0) break;
 			if (sel == 1) note = state_save() ? "State saved" : "Could not save";
 			if (sel == 2) { if (state_load()) break; note = "No saved state"; }
-			if (sel == 5) { quit_req = 1; break; }
+			if (sel == 5) { gc.swap_ab = !gc.swap_ab; game_cfg_save(&gc); }
+			if (sel == 6) { unlink(resumepath); retro_reset(); break; }
+			if (sel == 7) { quit_req = 1; break; }
 		}
 	}
 	clear_screen();
@@ -520,6 +528,8 @@ static void make_paths(void)
 	snprintf(savepath, sizeof savepath, "%s/%s.sav", dir, base);
 	snprintf(statepath, sizeof statepath, "%s/%s.ss0", dir, base);
 	snprintf(cfgpath, sizeof cfgpath, "%s/walkman_gba.cfg", dir);
+	snprintf(resumepath, sizeof resumepath, "%s/%s.ss9", dir, base);
+	snprintf(savedir_s, sizeof savedir_s, "%s", dir);
 }
 
 int main(int argc, char **argv)
@@ -528,6 +538,9 @@ int main(int argc, char **argv)
 	snprintf(rompath, sizeof rompath, "%s", argv[1]);
 	make_paths();
 	load_cfg();
+	gc.screen = mode;
+	game_cfg_load(rompath, savedir_s, &gc);
+	mode = gc.screen < 0 || gc.screen > 2 ? 0 : gc.screen;
 	signal(SIGTERM, on_signal);
 	signal(SIGINT, on_signal);
 	signal(SIGHUP, on_signal);
@@ -546,7 +559,7 @@ int main(int argc, char **argv)
 
 	struct stat st;
 	if (stat(rompath, &st) || !S_ISREG(st.st_mode) || st.st_size < 192) { message("Can't open the ROM", rompath, 3); return 1; }
-	if (st.st_size > 32 * 1024 * 1024) { message("ROM demasiado grande", "GBA ROMs are 32 MB at most.", 3); return 1; }
+	if (st.st_size > 32 * 1024 * 1024) { message("ROM too big", "GBA ROMs are 32 MB at most.", 3); return 1; }
 
 	/* ROM buffer: whole ROM up to HB_GBA_ROMMB (8) MB and what memory allows; the rest is paged from the file */
 	int rom_mb = (int)((st.st_size + 0xFFFFF) >> 20), cap = getenv("HB_GBA_ROMMB") ? atoi(getenv("HB_GBA_ROMMB")) : 8;
@@ -571,6 +584,7 @@ int main(int argc, char **argv)
 	struct retro_game_info gi = { rompath, 0, 0, 0 };
 	if (!retro_load_game(&gi)) { message("Could not load the game", "Not enough memory or a damaged ROM?", 3); return 1; }
 	sram_load();
+	if (gc.resume && !access(resumepath, R_OK) && state_load_from(resumepath)) fprintf(stderr, "gba: continued from %s\n", resumepath);
 
 	long long next = now_us(), t0 = next, last_sram = next;
 	int frames = 0, drawn0 = 0, consec_skip = 0, last_skipped = 0;
@@ -608,6 +622,7 @@ int main(int argc, char **argv)
 		}
 	}
 	sram_save(0);
+	if (gc.resume) state_save_to(resumepath);	/* the next start continues here */
 	retro_unload_game();
 	retro_deinit();
 	clear_screen();

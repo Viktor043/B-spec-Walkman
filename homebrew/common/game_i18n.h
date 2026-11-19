@@ -32,10 +32,11 @@ static void game_menu_draw(const char *const *items, int n, int sel, const char 
 	gfx_fill(0, 0, W, H, GM_PAPER);
 	gfx_text(12, 10, "Game paused", GM_GREY, 1);
 	gfx_fill(10, 38, W - 20, 1, GM_RULE);
+	int pitch = n > 6 ? 212 / n : 34;	/* 7-8 rows (Restart, Buttons) still end above the note */
 	for (int i = 0; i < n; i++) {
-		int y = 46 + i * 34;
-		if (i == sel) game_menu_row(4, y, W - 8, 32, GM_INK);
-		gfx_text(14, y + 6, items[i], i == sel ? GM_PAPER : GM_INK, 1);
+		int y = 46 + i * pitch;
+		if (i == sel) game_menu_row(4, y, W - 8, pitch - 2, GM_INK);
+		gfx_text(14, y + (pitch - 22) / 2, items[i], i == sel ? GM_PAPER : GM_INK, 1);
 	}
 	if (note) gfx_text_center(W / 2, 262, note, GM_INK, 1);
 	if (info) gfx_text_center(W / 2, 292, info, GM_GREY, 1);

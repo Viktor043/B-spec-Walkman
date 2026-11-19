@@ -91,6 +91,7 @@ static char *romfile;
 static char *sramfile;
 static char *rtcfile;
 static char *saveprefix;
+const char *loader_saveprefix(void) { return saveprefix ? saveprefix : "."; }	/* WALKMAN: the frontend's resume state */
 
 static char *savename;
 static char *savedir;
