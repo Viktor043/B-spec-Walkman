@@ -713,6 +713,14 @@ static void panel(int x, int y, int w, int h)
 	gfx_frame(x + 1, y + 1, w - 2, h - 2, RGB(20, 22, 28));
 }
 
+/* the letter a held UP / DOWN jumps to in a long list (list_run) */
+void scr_letter(const char *s)
+{
+	int w = 76, h = 76, x = (W - w) / 2, y = 112;
+	panel(x, y, w, h);
+	gfx_text_center(W / 2, y + (h - 2 * 18) / 2 - 2, s, C_WHITE, 2);
+}
+
 void scr_toast(const char *msg)
 {
 	int x = 14, y = 128, w = W - 28;

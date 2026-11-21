@@ -713,9 +713,48 @@ static void list_slide(struct list_view *v, int from, int to)
 	v->bar_y = -1;
 }
 
+/* letter jump: UP / DOWN held 1 s in a long alphabetical list jumps letter by letter, the letter shown big.
+ * A list not sorted by its labels (songs in album order) jumps a screen at a time instead. */
+static void letter_of(const char *s, char *out)
+{
+	while (*s && !((*s >= '0' && *s <= '9') || (*s >= 'A' && *s <= 'Z') || (*s >= 'a' && *s <= 'z') || (unsigned char)*s >= 0x80)) s++;
+	if (!*s) { strcpy(out, "#"); return; }
+	if (*s >= '0' && *s <= '9') { strcpy(out, "#"); return; }
+	if ((unsigned char)*s < 0x80) { out[0] = *s >= 'a' ? *s - 32 : *s; out[1] = 0; return; }
+	int n = 1; while (n < 4 && ((unsigned char)s[n] & 0xc0) == 0x80) n++;	/* one UTF-8 letter as it is */
+	memcpy(out, s, n); out[n] = 0;
+}
+static int list_sorted(struct list_view *v)
+{
+	char a[8], b[8] = "";
+	for (int i = 0; i < v->n; i++) { letter_of(v->label(i), a); if (i && strcmp(a, b) < 0) return 0; strcpy(b, a); }
+	return 1;
+}
+static int letter_jump(struct list_view *v, int dir, int sorted, char *shown)
+{
+	int s = v->sel;
+	if (!sorted) {
+		s += dir * lv_rows(v);
+		s = s < 0 ? 0 : s >= v->n ? v->n - 1 : s;
+		snprintf(shown, 8, "%d%%", v->n > 1 ? s * 100 / (v->n - 1) : 0);
+		return s;
+	}
+	char cur[8], l[8]; letter_of(v->label(s), cur);
+	if (dir > 0) { while (s < v->n - 1) { letter_of(v->label(++s), l); if (strcmp(l, cur)) break; } }
+	else {	/* to the first row of the previous letter (or of this one, from inside it) */
+		int start = s; while (start > 0) { letter_of(v->label(start - 1), l); if (strcmp(l, cur)) break; start--; }
+		if (start < s) s = start;
+		else if (s > 0) { letter_of(v->label(s - 1), cur); s--; while (s > 0) { letter_of(v->label(s - 1), l); if (strcmp(l, cur)) break; s--; } }
+	}
+	letter_of(v->label(s), shown);
+	return s;
+}
+
 int list_run(struct list_view *v)
 {
-	int redraw = 1, last_sel = -1, marquee_runs = 0;
+	int redraw = 1, last_sel = -1, marquee_runs = 0, sorted = -1;
+	char jump_ch[8] = "";
+	double jump_t = 0;
 	double t_sel = now();
 	v->scroll = 0; v->bar_y = -1;
 	if (v->sel >= v->n) v->sel = v->n ? v->n - 1 : 0;
@@ -741,7 +780,8 @@ int list_run(struct list_view *v)
 		}
 		if (popup_expired()) redraw = 1;
 		{ static double lastdl; if (dl_active() && now() - lastdl > 1) { lastdl = now(); redraw = 1; } }
-		if (redraw && backlight_on && !popup_active()) { scr_list(v); flip(); redraw = 0; }
+		if (jump_ch[0] && held_code < 0) { jump_ch[0] = 0; redraw = 1; }	/* released: the letter goes */
+		if (redraw && backlight_on && !popup_active()) { scr_list(v); if (jump_ch[0]) scr_letter(jump_ch); flip(); redraw = 0; }
 		idle_tick(0);
 		/* background work (thumbnails): one item per pass, then the keys are checked without waiting, so a
 		 * long list of covers never blocks navigation; also while music plays (the decoder feeds the audio) */
@@ -760,6 +800,12 @@ int list_run(struct list_view *v)
 			else if (k == K_DOWN) v->sel = v->sel + 3 < v->n ? v->sel + 3 : v->sel / 3 < (v->n - 1) / 3 ? v->n - 1 : v->sel;
 			else if (k == K_LEFT) v->sel = v->sel > 0 ? v->sel - 1 : v->n - 1;
 			else v->sel = v->sel < v->n - 1 ? v->sel + 1 : 0;
+		}
+		else if ((k == K_UP || k == K_DOWN) && v->n > 30 && held_code == k && now() - held_since > 1.0) {
+			if (now() - jump_t < 0.35) continue;	/* one letter every 0.35 s while held */
+			jump_t = now();
+			if (sorted < 0) sorted = list_sorted(v);
+			v->sel = letter_jump(v, k == K_DOWN ? 1 : -1, sorted, jump_ch);
 		}
 		else if (k == K_UP) v->sel = v->sel > 0 ? v->sel - 1 : v->n - 1;
 		else if (k == K_DOWN) v->sel = v->sel < v->n - 1 ? v->sel + 1 : 0;

@@ -32,6 +32,7 @@ extern struct ui_status ui_st;
 
 enum { LI_NONE, LI_FOLDER, LI_TRACK, LI_GAME, LI_BT, LI_SETTING };
 
+void scr_letter(const char *s);
 struct list_view {
 	const char *title;
 	int n, sel, top;

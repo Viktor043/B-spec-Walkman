@@ -39,12 +39,13 @@ int poll_key(int ms);		/* getkey that also feeds the playing engine and headset 
 void flip(void);			/* gfx_flip, or the pending slide transition */
 void nowplaying_run(void);
 /* ctxopt.c: OPTION inside a menu (what fits that menu) */
-enum { OPT_MUSIC = 1, OPT_ALBUMS, OPT_AUDIOBOOKS, OPT_BOOKS, OPT_GAMES };
-enum { OA_NP = 1, OA_SHUFFLE, OA_REPEAT, OA_VIEW, OA_SOUND, OA_SPEED, OA_SLEEP, OA_COVERS, OA_VOICE, OA_BOOKSIZE, OA_BOOKLAND, OA_RESTART, OA_CONTROLS };
-struct opt_state { int np, shuffle, repeat, grid, big, speed, sleep, book_size, book_land; };
+enum { OPT_MUSIC = 1, OPT_ALBUMS, OPT_AUDIOBOOKS, OPT_BOOKS, OPT_GAMES, OPT_SONGS };
+enum { OA_NP = 1, OA_SHUFFLE, OA_REPEAT, OA_VIEW, OA_SOUND, OA_SPEED, OA_SLEEP, OA_COVERS, OA_VOICE, OA_BOOKSIZE, OA_BOOKLAND, OA_RESTART, OA_CONTROLS, OA_PLAYNEXT, OA_ENQUEUE };
+struct opt_state { int np_music, np, shuffle, repeat, grid, big, speed, sleep, book_size, book_land; };
 int opt_rows(int kind, const struct opt_state *st, char lab[][48], int *act);
 int opt_run(int kind, int sel);
-int opt_music(int i), opt_albums(int i), opt_audiobooks(int i), opt_books(int i), opt_games(int i);
+int opt_music(int i), opt_albums(int i), opt_audiobooks(int i), opt_books(int i), opt_games(int i), opt_songs(int i);
+void music_enqueue(int row, int next);	/* music.c: the song on row `row` of the open song list: play next / add to the queue */
 void voice_quick_menu(void);		/* settings.c: speed, silence trimming, voice boost */
 void reader_restart(int i);		/* reader.c: forget where book i of the list was */
 void game_controls(int i);
@@ -106,6 +107,7 @@ enum { ENG_BOOK, ENG_MUSIC };
 struct eng_info { const char *title, *sub, *genre, *year, *context, *path; int idx, n, sec, total, paused, mode; };
 void eng_play(const struct track *list, int n, int idx, int mode, const char *context);
 void eng_play2(const struct track *list, int n, int idx, int mode, const char *context, int shuffle);
+int eng_enqueue(const struct track *t, int next);	/* engine.c: 1 queued, 0 nothing playing (play it instead), -1 full */
 void eng_tick(void);		/* sleep timer etc.; runs even while paused */
 void eng_step(void);		/* decode + output one frame if playing */
 void eng_stop(void);

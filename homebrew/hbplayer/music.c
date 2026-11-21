@@ -461,12 +461,48 @@ static int song_playable(int i) { return row_playable(lib[sel_idx[i]].path); }
 
 static const char *song_artist(int i) { return lib[sel_idx[i]].artist; }
 
+static void song_track(int li, struct track *t)
+{
+	struct song *s = &lib[li];
+	snprintf(t->path, sizeof t->path, "%s", s->path);
+	snprintf(t->title, sizeof t->title, "%s", s->title);
+	snprintf(t->sub, sizeof t->sub, "%s - %s", s->artist, s->album);
+	snprintf(t->genre, sizeof t->genre, "%s", s->genre);
+	snprintf(t->year, sizeof t->year, "%s", s->year);
+}
+static const char *list_title;	/* the open song list, for "Play this song" with nothing playing */
+void music_enqueue(int row, int next)
+{
+	if (row < 0 || row >= nsel) return;
+	static struct track t;
+	song_track(sel_idx[row], &t);
+	int r = eng_enqueue(&t, next);
+	if (r == 0) { play_songs(row, list_title ? list_title : "Songs"); return; }
+	beep(BEEP_ONE);
+	eng_note(r < 0 ? "The queue is full" : next ? "Plays next" : "Added to the queue");
+}
+
+/* a song list opens on the song playing, else on the one of the list heard last (an album resumes where you were) */
+static int song_start_row(void)
+{
+	struct eng_info e; eng_info(&e);
+	long best = 0; int row = 0;
+	for (int i = 0; i < nsel; i++) {
+		const char *p = lib[sel_idx[i]].path;
+		if (e.path && !strcmp(e.path, p)) return i;
+		const struct hist *h = hist_get(p);
+		if (h && h->last > best) { best = h->last; row = i; }
+	}
+	return row;
+}
+
 /* the songs in sel_idx[]; empty = the text when there are none; artist = the artist on the right (mixed lists) */
 static void song_list2(const char *title, const char *empty, int artist)
 {
 	struct list_view v = { title, nsel, 0, 0, song_label, artist ? song_artist : 0, 0, LI_TRACK, empty, 0 };
-	v.option = opt_music;
+	v.option = opt_songs;
 	v.playable = song_playable;
+	list_title = title;
 	for (;;) {
 		int s = list_run(&v);
 		if (s < 0) return;
@@ -477,8 +513,10 @@ static void song_list2(const char *title, const char *empty, int artist)
 static void song_list(const char *title)
 {
 	struct list_view v = { title, nsel, 0, 0, song_label, 0, 0, LI_TRACK, "No songs", 0 };
-	v.option = opt_music;
+	v.option = opt_songs;
 	v.playable = song_playable;
+	list_title = title;
+	v.sel = song_start_row();
 	for (;;) {
 		int s = list_run(&v);
 		if (s < 0) return;

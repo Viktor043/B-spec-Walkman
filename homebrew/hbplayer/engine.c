@@ -163,6 +163,31 @@ static void reopen_here(void)
 
 void eng_play(const struct track *list, int n, int idx, int m, const char *ctx) { eng_play2(list, n, idx, m, ctx, -1); }
 
+/* songs added to the playing queue (Play next / Add to queue): their strings live outside the arena, freed with the
+ * queue by the next eng_play2 */
+static char **xq; static int nxq;
+int eng_enqueue(const struct track *t, int next)
+{
+	if (!active || mode != ENG_MUSIC) return 0;
+	if (nq >= MAXQ) return -1;
+	const char *f[5] = { t->path, t->title, t->sub, t->genre, t->year };
+	size_t need = 0; for (int j = 0; j < 5; j++) need += strlen(f[j]) + 1;
+	struct qtrack *nqp = realloc(q, sizeof *q * (nq + 1));
+	if (!nqp) return -1;
+	q = nqp;
+	char **nx = realloc(xq, sizeof *xq * (nxq + 1)), *a = malloc(need);
+	if (!nx || !a) { if (nx) xq = nx; free(a); return -1; }
+	xq = nx; xq[nxq++] = a;
+	const char **d[5] = { &q[nq].path, &q[nq].title, &q[nq].sub, &q[nq].genre, &q[nq].year };
+	for (int j = 0; j < 5; j++) { size_t l = strlen(f[j]) + 1; memcpy(a, f[j], l); *d[j] = a; a += l; }
+	int at = next ? qi + 1 : nq;	/* positions in play order: right after this song, or at the end */
+	memmove(order + at + 1, order + at, sizeof *order * (nq - at));
+	order[at] = nq;
+	nq++;
+	changed = 1;
+	return 1;
+}
+
 /* shuffle: -1 = as configured (eng_shuffle), 0/1 = force for this queue */
 void eng_play2(const struct track *list, int n, int idx, int m, const char *ctx, int shuffle)
 {
@@ -182,6 +207,8 @@ void eng_play2(const struct track *list, int n, int idx, int m, const char *ctx,
 	if (!nqp || !a) { free(a); if (nqp) q = nqp; nq = 0; eng_note("Not enough memory for the list"); return; }
 	q = nqp;
 	free(arena[k]); arena[k] = a; arena_cur = k;
+	for (int i = 0; i < nxq; i++) free(xq[i]);
+	nxq = 0;
 	for (int i = 0; i < n; i++) {
 		const char *f[5] = { list[i].path, list[i].title, list[i].sub, list[i].genre, list[i].year };
 		const char **d[5] = { &q[i].path, &q[i].title, &q[i].sub, &q[i].genre, &q[i].year };

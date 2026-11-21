@@ -1,5 +1,6 @@
 /* ctxopt.c: OPTION inside a menu offers what fits that menu (2026-11-17), instead of the sound settings everywhere.
  *   Music lists      Now playing · Shuffle · Repeat · Sound
+ *   Song lists       Play next · Add to queue · the same (2026-11-21)
  *   Albums           the same + list / mosaic view
  *   Audiobooks       Now playing · Speed · Sleep timer · Big covers · Voice
  *   Books            Text size · Orientation · Start this book over
@@ -17,6 +18,10 @@ int opt_rows(int kind, const struct opt_state *st, char lab[][48], int *act)
 #define ROW(a, ...) do { snprintf(lab[n], 48, __VA_ARGS__); act[n++] = (a); } while (0)
 	if (st->np && kind != OPT_BOOKS) ROW(OA_NP, "Now playing");
 	switch (kind) {
+	case OPT_SONGS:
+		ROW(OA_PLAYNEXT, "%s", st->np_music ? "Play next" : "Play this song");
+		if (st->np_music) ROW(OA_ENQUEUE, "Add to queue");
+		/* fall through */
 	case OPT_MUSIC: case OPT_ALBUMS:
 		ROW(OA_SHUFFLE, "Shuffle: %s", st->shuffle ? "on" : "off");
 		ROW(OA_REPEAT, "Repeat: %s", st->repeat == 1 ? "all" : st->repeat == 2 ? "one" : "off");
@@ -52,6 +57,7 @@ static void state_now(struct opt_state *st)
 {
 	memset(st, 0, sizeof *st);
 	st->np = eng_active();
+	{ struct eng_info e; eng_info(&e); st->np_music = st->np && e.mode == ENG_MUSIC; }
 	st->shuffle = eng_shuffle; st->repeat = eng_repeat; st->grid = ui_album_grid; st->big = ui_big_rows;
 	st->speed = eng_speed; st->sleep = eng_sleep_left(); st->book_size = ui_book_size; st->book_land = ui_book_land;
 }
@@ -80,6 +86,8 @@ int opt_run(int kind, int sel)
 		case OA_BOOKLAND: ui_book_land = !ui_book_land; settings_save(); break;
 		case OA_RESTART: reader_restart(sel); return 1;
 		case OA_CONTROLS: game_controls(sel); break;
+		case OA_PLAYNEXT: music_enqueue(sel, 1); return 0;
+		case OA_ENQUEUE: music_enqueue(sel, 0); return 0;
 		}
 	}
 }
@@ -88,4 +96,5 @@ int opt_albums(int i) { return opt_run(OPT_ALBUMS, i); }
 int opt_audiobooks(int i) { return opt_run(OPT_AUDIOBOOKS, i); }
 int opt_books(int i) { return opt_run(OPT_BOOKS, i); }
 int opt_games(int i) { return opt_run(OPT_GAMES, i); }
+int opt_songs(int i) { return opt_run(OPT_SONGS, i); }
 #endif
