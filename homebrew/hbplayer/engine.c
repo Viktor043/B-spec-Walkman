@@ -60,6 +60,29 @@ static void save_pos(void)
 	settings_save();
 }
 
+/* listening time of the current song, for the play history (hist.c): wall time while playing */
+static char lis_path[PATHLEN];
+static double lis_acc, lis_t0;	/* lis_t0 > 0 while the clock runs */
+static void lis_run(int on)
+{
+	if (on && !lis_t0 && lis_path[0]) lis_t0 = now();
+	else if (!on && lis_t0) { lis_acc += now() - lis_t0; lis_t0 = 0; }
+}
+static void lis_begin(const char *path)
+{
+	if (mode != ENG_MUSIC || lis_path[0]) return;	/* reopening the same song (direct <-> normal) goes on counting */
+	snprintf(lis_path, sizeof lis_path, "%s", path); lis_acc = 0; lis_t0 = 0;
+	if (!paused) lis_run(1);
+}
+/* the current song stops being current: skipped = NEXT pressed (before the play point it counts as a skip) */
+static void lis_end(int skipped)
+{
+	if (!lis_path[0]) return;
+	lis_run(0);
+	hist_listened(lis_path, lis_acc, have_file ? dec_total_sec() : 0, skipped);
+	lis_path[0] = 0; lis_acc = 0;
+}
+
 static void close_file(void)
 {
 	if (!have_file) return;
@@ -85,6 +108,7 @@ static int open_file(int fade)
 		return -1;
 	}
 	have_file = 1; open_fails = 0;
+	lis_begin(path);
 	stretch_reset();
 	voice_trim_reset(); voice_boost_reset();
 	/* ReplayGain: on the codec's own volume (wired: bit-exact PCM, and direct mode stays possible) */
@@ -146,7 +170,7 @@ void eng_play2(const struct track *list, int n, int idx, int m, const char *ctx,
 	/* the old queue ends like a skip, not like eng_stop: its queued tail is dropped (closing the device plays it out
 	 * first, ~0.7 s of waiting) and the DSP helper keeps the device in direct mode (a direct song next reuses it;
 	 * dec_open releases it, only when the new file needs the normal path; the release alone was ~0.3 s) */
-	if (active) { save_pos(); dspfx_reset(); aout_stop_now(); close_file(); active = 0; paused = 0; changed = 1; }
+	if (active) { lis_end(0); save_pos(); dspfx_reset(); aout_stop_now(); close_file(); active = 0; paused = 0; changed = 1; }
 	double t1 = now();
 	bt_take_dropped();	/* a drop that happened while idle must not pause the new playback */
 	if (n > MAXQ) n = MAXQ;
@@ -169,6 +193,12 @@ void eng_play2(const struct track *list, int n, int idx, int m, const char *ctx,
 	if (mode == ENG_MUSIC && (shuffle < 0 ? eng_shuffle : shuffle)) {
 		for (int i = n - 1; i > 0; i--) { int j = rand() % (i + 1), t = order[i]; order[i] = order[j]; order[j] = t; }
 		for (int i = 0; i < n; i++) if (order[i] == idx) { order[i] = order[0]; order[0] = idx; }
+		{	/* play history (hist.c): stable partition after the first song: normal, heard lately, usually skipped */
+			static int tmp[MAXQ]; int k = 1;
+			for (int rank = 0; rank <= 2; rank++)
+				for (int i = 1; i < n; i++) if (hist_rank(q[order[i]].path) == rank) tmp[k++] = order[i];
+			memcpy(order + 1, tmp + 1, sizeof *order * (n - 1));
+		}
 		qi = 0;
 	} else qi = idx;
 	active = 1; paused = 0; open_fails = 0;
@@ -183,6 +213,7 @@ void eng_play2(const struct track *list, int n, int idx, int m, const char *ctx,
 void eng_stop(void)
 {
 	if (!active) return;
+	lis_end(0);
 	save_pos();
 	close_file();
 	dsp_direct_release();	/* direct mode: the helper frees /dev/sound/dsp for whoever comes next */
@@ -208,12 +239,14 @@ void eng_pause(int p)
 			if (q > 0.03 && q < 3) dec_rewind(q);
 		}
 		save_pos();
+		lis_run(0);
 		if (have_file && dec_direct()) dec_direct_pause(1);	/* the DSP holds its place: instant resume */
 		dspfx_reset();	/* an effect stream would keep the helper waking several times a second */
 		aout_stop_now();
 		paused_at = time(0);
 	} else {
 		fade_left = 8000;
+		lis_run(1);
 		if (have_file && dec_direct()) dec_direct_pause(0);	/* parked meanwhile: restarts by itself on the next step */
 	}
 	changed = 1;
@@ -241,6 +274,7 @@ void eng_tick(void)
 static int advance(int dir, int user)
 {
 	pos_set(q[order[qi]].path, 0, 0);	/* finished or skipped: start over next time */
+	lis_end(user && dir > 0);	/* NEXT is a skip; PREV and the natural end are not */
 	if (user) { dspfx_reset(); aout_stop_now(); }	/* a skip must not play the tail of the old track */
 	if (dir < 0) {
 		if (dec_pos_sec() > 5) { pos_set(q[order[qi]].path, 0, 0); return open_file(1) == 0; }
@@ -260,6 +294,7 @@ const char *eng_queue_title(int i) { return active && i >= 0 && i < nq ? q[order
 void eng_play_at(int i)
 {
 	if (!active || i < 0 || i >= nq || i == qi) return;
+	lis_end(0);
 	pos_set(q[order[qi]].path, 0, 0);
 	dspfx_reset(); aout_stop_now();
 	qi = i;

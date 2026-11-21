@@ -864,6 +864,7 @@ void pos_save(void)
 	if (bad) { lg("pos save failed (disk full?)"); unlink(tmp); return; }
 	rename(tmp, fn);
 	pos_dirty = 0;
+	hist_save();	/* play history: only when it changed */
 }
 
 /* most recently used entries live at the end; finished files are evicted first */

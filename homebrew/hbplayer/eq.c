@@ -29,23 +29,29 @@ static int side_hist[64];
 static int side_pos;
 
 /* headphone effects (Settings > Headphones):
- *  - crossfeed: each ear also gets the other channel, low-passed (700 Hz) and 0.3 ms late at -9 dB, the way it
- *    reaches the far ear from speakers (after Bauer / bs2b): hard-panned old stereo stops feeling "inside the head"
- *  - graves a volumen bajo: loudness compensation (equal-loudness contours): the lower the volume, the more bass
+ *  - crossfeed (2026-11-21, after Bauer / bs2b): from speakers each ear also hears the other speaker, low-passed by
+ *    the head and ~0.3 ms late. Here only the side signal (L - R) is touched: low-passed, delayed 0.1 ms (the filter
+ *    adds ~0.23 ms), and fed back so the bass of each channel reaches the other ear. The mid (L + R) passes
+ *    untouched, so mono recordings, vocals and the treble sound exactly as before; hard-panned stereo (old Beatles,
+ *    jazz) stops pulling at one ear. Three strengths, the classic analogue designs:
+ *      Light  = Jan Meier  650 Hz, feed -9.5 dB
+ *      Medium = Chu Moy    700 Hz, feed -6.0 dB
+ *      Strong = bs2b       700 Hz, feed -4.5 dB
+ *    (feed = how much lower the far ear hears a hard-panned bass note than the near ear)
+ *  - bass at low volume: loudness compensation (equal-loudness contours): the lower the volume, the more bass
  *    (and a little treble) is added back, up to +6 dB
- *  - perfil de auriculares: an AutoEq parametric profile (H:\HB\auriculares.txt, "ParametricEQ.txt" format:
+ *  - headphone profile: an AutoEq parametric profile (H:\HB\headphones.txt, "ParametricEQ.txt" format:
  *    "Preamp: -6.2 dB" and "Filter N: ON PK|LSC|HSC Fc 105 Hz Gain 5.6 dB Q 0.70"), up to 10 filters */
-int hp_xfeed, hp_loud, hp_autoeq;
-#define AUTOEQ_FILE "/contents/HB/auriculares.txt"
+int hp_xfeed, hp_loud, hp_autoeq;	/* hp_xfeed: 0 off, 1 light, 2 medium, 3 strong */
+const char *const xfeed_names[4] = { "off", "light", "medium", "strong" };
+static const double xf_hz[4] = { 0, 650, 700, 700 }, xf_db[4] = { 0, 9.5, 6.0, 4.5 };
+#define AUTOEQ_FILE "/contents/HB/headphones.txt"
+#define AUTOEQ_FILE_OLD "/contents/HB/auriculares.txt"	/* the Spanish builds' name, still read */
 #define NAQ 10
 static struct biq aq[NAQ], loud_lo, loud_hi;
 static int naq, aq_loaded, loud_vol = -1;
 static double aq_pre;
-static int xf_lp[2], xf_hist[2][32], xf_pos, xf_a;	/* crossfeed: one-pole low-pass state, delay line */
-#define XF_D 13			/* ~0.3 ms at 44.1 kHz */
-#define XF_FEED 11600		/* Q15: -9 dB */
-#define XF_NORM 24270		/* Q15: 1 / (1 + feed), so a mono signal keeps its low-frequency level */
-#define XF_FN (XF_FEED * XF_NORM >> 15)
+static int xf_lp, xf_hist[32], xf_pos, xf_a, xf_fn, xf_d;	/* crossfeed: side low-pass state, delay line, Q15 coefs */
 
 static void design_peak(struct biq *b, double f0, double q, double gain_db, int rate)
 {
@@ -96,6 +102,7 @@ int autoeq_load(void)
 	if (aq_loaded) return naq;
 	aq_loaded = 1; naq = 0; aq_pre = 0;
 	FILE *f = fopen(AUTOEQ_FILE, "r");
+	if (!f) f = fopen(AUTOEQ_FILE_OLD, "r");
 	if (!f) return 0;
 	char l[160];
 	while (fgets(l, sizeof l, f) && naq < NAQ) {
@@ -128,7 +135,7 @@ void eq_reset(void)
 	memset(side_hist, 0, sizeof side_hist); side_pos = 0;
 	for (int i = 0; i < NAQ; i++) memset(aq[i].x1, 0, sizeof aq[i].x1 * 5);
 	memset(loud_lo.x1, 0, sizeof loud_lo.x1 * 5); memset(loud_hi.x1, 0, sizeof loud_hi.x1 * 5);
-	memset(xf_lp, 0, sizeof xf_lp); memset(xf_hist, 0, sizeof xf_hist); xf_pos = 0;
+	xf_lp = 0; memset(xf_hist, 0, sizeof xf_hist); xf_pos = 0;
 }
 
 /* (re)compute everything for the current settings and sample rate; cheap enough to call on every change */
@@ -147,7 +154,13 @@ void eq_apply(int rate)
 	} else for (int i = 0; i < NAQ; i++) aq[i].on = 0;
 	loud_design(rate);
 	if (hp_loud && (VOLMAX - volume) * 0.45 > maxdb) maxdb = (VOLMAX - volume) * 0.45 > 6 ? 6 : (VOLMAX - volume) * 0.45;
-	xf_a = (int)(32768 * (1 - exp(-2 * M_PI * 700 / rate)));	/* one-pole low-pass coefficient (Q15) */
+	if (hp_xfeed < 0 || hp_xfeed > 3) hp_xfeed = 0;
+	if (hp_xfeed) {
+		double f = pow(10, -xf_db[hp_xfeed] / 20);
+		xf_a = (int)(32768 * (1 - exp(-2 * M_PI * xf_hz[hp_xfeed] / rate)));	/* one-pole low-pass (Q15) */
+		xf_fn = (int)(32768 * f / (1 + f));	/* hard-panned bass: near ear 1 - fn, far ear fn (ratio f) */
+		xf_d = (int)(rate * 0.0001 + 0.5); if (xf_d > 31) xf_d = 31;
+	}
 	/* headroom: pull the level down by the largest boost (max 9 dB) so peaks can't clip */
 	double pre = -maxdb - (wide_on ? 1.5 : 0) + (hp_autoeq && naq ? aq_pre : 0);	/* AutoEq brings its own preamp */
 	if (pre > 0) pre = 0;
@@ -211,12 +224,12 @@ void eq_process(short *pcm, int frames, int rate)
 		for (int k = 0; k < naq; k++) if (aq[k].on) { l = run_biq(&aq[k], 0, l); r = run_biq(&aq[k], 1, r); }
 		if (loud_lo.on) { l = run_biq(&loud_lo, 0, l); r = run_biq(&loud_lo, 1, r); }
 		if (loud_hi.on) { l = run_biq(&loud_hi, 0, l); r = run_biq(&loud_hi, 1, r); }
-		if (hp_xfeed) {
-			xf_lp[0] += ((l - xf_lp[0]) * xf_a) >> 15; xf_lp[1] += ((r - xf_lp[1]) * xf_a) >> 15;
-			int dl = xf_hist[0][(xf_pos - XF_D) & 31], dr = xf_hist[1][(xf_pos - XF_D) & 31];
-			xf_hist[0][xf_pos & 31] = xf_lp[0]; xf_hist[1][xf_pos & 31] = xf_lp[1]; xf_pos++;
-			int nl2 = (int)(((long long)l * XF_NORM + (long long)dr * XF_FN) >> 15), nr2 = (int)(((long long)r * XF_NORM + (long long)dl * XF_FN) >> 15);
-			l = nl2; r = nr2;
+		if (hp_xfeed) {	/* only the side signal: L - R, low-passed and delayed, takes its bass from each ear */
+			xf_lp += (int)(((long long)(l - r - xf_lp) * xf_a) >> 15);
+			int d = xf_hist[(xf_pos - xf_d) & 31];
+			xf_hist[xf_pos & 31] = xf_lp; xf_pos++;
+			int c = (int)(((long long)d * xf_fn) >> 15);
+			l -= c; r += c;
 		}
 		if (wide_on) {
 			int mid = (l + r) >> 1, side = (l - r) >> 1;
@@ -272,7 +285,7 @@ void eq_load(const char *statedir)
 	} else fseek(f, pos, SEEK_SET);
 	int ft, fb, fx, fl, fa;	/* voice and headphone effects */
 	if (fscanf(f, " fx %d %d %d %d %d", &ft, &fb, &fx, &fl, &fa) == 5) {
-		voice_trim_on = !!ft; voice_boost_on = !!fb; hp_xfeed = !!fx; hp_loud = !!fl; hp_autoeq = !!fa;
+		voice_trim_on = !!ft; voice_boost_on = !!fb; hp_xfeed = fx < 0 || fx > 3 ? 0 : fx;	/* 0/1 from before 2026-11-21: 1 = light */ hp_loud = !!fl; hp_autoeq = !!fa;
 		if (hp_autoeq && !autoeq_load()) hp_autoeq = 0;	/* the profile file is gone */
 	}
 	fclose(f);

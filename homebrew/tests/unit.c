@@ -5,6 +5,7 @@
 #include "../hbplayer/podsearch.h"
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 
 static int fails, checks;
 #define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -14,6 +15,11 @@ void lg(const char *fmt, ...) { (void)fmt; }
 void hb_alive(void) {}
 int dl_active(void) { return 0; }
 int dl_percent(void) { return -1; }
+int volume = 22, dsp_enabled, dsp_direct, voice_trim_on, voice_boost_on;	/* eq.c */
+FILE *safe_open(const char *fn, char *tmp, size_t n) { (void)fn; (void)tmp; (void)n; return 0; }
+void safe_close(FILE *f, const char *tmp, const char *fn) { (void)f; (void)tmp; (void)fn; }
+char statedir[PATHLEN] = "/nonexistent-hb-test";	/* hist.c: nothing on disk */
+void settings_save(void) {}
 
 static char *slurp(const char *path, long *n)
 {
@@ -102,6 +108,73 @@ static void test_kbd(void)
 			}
 }
 
+/* crossfeed (eq.c): mono passes untouched; a hard-panned bass note reaches the far ear at the design's feed level;
+ * a hard-panned treble note stays (nearly) where it is */
+static double rms(const short *p, int frames, int ch, int skip)
+{
+	double a = 0; for (int i = skip; i < frames; i++) a += (double)p[2 * i + ch] * p[2 * i + ch];
+	return sqrt(a / (frames - skip));
+}
+static void tone(short *p, int frames, double hz, int left, int right)
+{
+	for (int i = 0; i < frames; i++) { int v = (int)(8000 * sin(2 * M_PI * hz * i / 44100)); p[2 * i] = left ? v : 0; p[2 * i + 1] = right ? v : 0; }
+}
+static void test_crossfeed(void)
+{
+	enum { N = 44100 / 2 };
+	static short a[2 * N], b[2 * N];
+	static const double feed_db[4] = { 0, 9.5, 6.0, 4.5 };
+	for (int lvl = 1; lvl <= 3; lvl++) {
+		hp_xfeed = lvl; hp_loud = 0; hp_autoeq = 0; eq.on = 0; eq.bass = 0; eq.wide = 0;
+		/* mono: bit-exact */
+		tone(a, N, 300, 1, 1); memcpy(b, a, sizeof a);
+		eq_apply(44100); eq_process(b, N, 44100);
+		int diff = 0; for (int i = 0; i < 2 * N; i++) { int d = abs(a[i] - b[i]); if (d > diff) diff = d; }
+		CHECK(diff <= 1, "crossfeed %d: mono changed by %d", lvl, diff);
+		/* hard-left 60 Hz: far / near ear = -feed dB (within 0.6 dB) */
+		tone(a, N, 60, 1, 0);
+		eq_apply(44100); eq_process(a, N, 44100);
+		double near = rms(a, N, 0, N / 4), far = rms(a, N, 1, N / 4), db = 20 * log10(far / near);
+		CHECK(fabs(db + feed_db[lvl]) < 0.6, "crossfeed %d: bass far/near %.2f dB, want -%.1f", lvl, db, feed_db[lvl]);
+		/* hard-left 8 kHz: the near ear keeps its level (within 0.5 dB), the far ear gets little (< -20 dB) */
+		tone(a, N, 8000, 1, 0); double in = rms(a, N, 0, N / 4);
+		eq_apply(44100); eq_process(a, N, 44100);
+		near = rms(a, N, 0, N / 4); far = rms(a, N, 1, N / 4);
+		CHECK(fabs(20 * log10(near / in)) < 0.5, "crossfeed %d: treble near ear %.2f dB", lvl, 20 * log10(near / in));
+		CHECK(20 * log10(far / near) < -20, "crossfeed %d: treble far ear %.1f dB", lvl, 20 * log10(far / near));
+	}
+	hp_xfeed = 0;
+}
+
+/* play history (hist.c): Last.fm's play rule, skips, shuffle ranks, the smart lists */
+static void test_hist(void)
+{
+	const char *paths[4] = { "/m/a.mp3", "/m/b.mp3", "/m/c.mp3", "/m/d.mp3" };
+	long mt[4] = { 100, 400, 300, 200 };
+	hist_sync(paths, mt, 4);
+	CHECK(hist_get("/m/b.mp3") && hist_get("/m/b.mp3")->added == 400, "first run: added = file date");
+	hist_listened("/m/a.mp3", 100, 200, 0);	/* half */
+	CHECK(hist_get("/m/a.mp3")->plays == 1, "half a song = a play");
+	hist_listened("/m/a.mp3", 99, 200, 0);	/* stopped before half, not skipped: nothing */
+	CHECK(hist_get("/m/a.mp3")->plays == 1 && hist_get("/m/a.mp3")->skips == 0, "short listen, no skip");
+	hist_listened("/m/b.mp3", 240, 900, 1);	/* 4 minutes of a long song, then NEXT: a play, not a skip */
+	CHECK(hist_get("/m/b.mp3")->plays == 1 && hist_get("/m/b.mp3")->skips == 0, "4 min = a play");
+	hist_listened("/m/c.mp3", 19, 20, 0);	/* a 20 s song heard to the end */
+	CHECK(hist_get("/m/c.mp3")->plays == 1, "short song played");
+	hist_listened("/m/d.mp3", 0.4, 200, 1);	/* double press: neither */
+	CHECK(hist_get("/m/d.mp3")->skips == 0, "accidental skip ignored");
+	for (int i = 0; i < 3; i++) hist_listened("/m/d.mp3", 10, 200, 1);
+	CHECK(hist_get("/m/d.mp3")->skips == 3 && hist_rank("/m/d.mp3") == 2, "often skipped -> last in shuffle");
+	CHECK(hist_rank("/m/a.mp3") == 1, "just played -> after the others");
+	hist_listened("/m/a.mp3", 150, 200, 0);
+	int out[4], n = hist_list(HL_MOST, paths, 4, out, 4);
+	CHECK(n == 3 && out[0] == 0, "most played: a first (%d, %d)", n, n ? out[0] : -1);
+	n = hist_list(HL_ADDED, paths, 4, out, 4);
+	CHECK(n == 4 && out[0] == 1 && out[1] == 2 && out[3] == 0, "recently added by date");
+	n = hist_list(HL_FORGOTTEN, paths, 4, out, 4);
+	CHECK(n == 0, "nothing forgotten yet");
+}
+
 static void test_i18n(void)	/* 2026-11-17: the interface is English in the code; ui_tr passes texts through */
 {
 	ui_lang_set(1);
@@ -116,6 +189,8 @@ int main(int argc, char **argv)
 	test_batt();
 	test_kbd();
 	test_i18n();
+	test_crossfeed();
+	test_hist();
 	printf("unit: %d checks, %d failures\n", checks, fails);
 	return fails;
 }

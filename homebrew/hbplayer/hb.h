@@ -51,7 +51,18 @@ void game_controls(int i);
 void calc_run(void);
 void play_key(void);		/* PLAY outside games: play / pause, held 3 s stop (hbplayer.c) */
 void playback_stop(void);
-int row_playable(const char *path);	/* list rows: 2 = this file is loaded (PLAY toggles it), 1 = PLAY starts it */
+extern const char *const xfeed_names[4];	/* eq.c: off, light, medium, strong */
+int row_playable(const char *path);
+/* hist.c: play history of the music */
+struct hist { int plays, skips; long last, added; };
+enum { HL_ADDED, HL_MOST, HL_RECENT, HL_FORGOTTEN };
+const struct hist *hist_get(const char *path);	/* 0: never seen */
+void hist_sync(const char *const *paths, const long *mtimes, int n);
+void hist_listened(const char *path, double sec, int total, int skipped);
+int hist_rank(const char *path);		/* shuffle: 0 normal, 1 heard lately, 2 usually skipped */
+int hist_list(int kind, const char *const *paths, int n, int *out, int max);
+int hist_clock_ok(void);
+void hist_save(void);	/* list rows: 2 = this file is loaded (PLAY toggles it), 1 = PLAY starts it */
 int play_down(void);
 /* led.c: the NW-A91x notification light */
 #include "../common/led_a91x.h"

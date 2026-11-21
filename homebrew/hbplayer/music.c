@@ -459,6 +459,21 @@ static void play_songs2(int start, const char *ctx, int shuffle)
 
 static int song_playable(int i) { return row_playable(lib[sel_idx[i]].path); }
 
+static const char *song_artist(int i) { return lib[sel_idx[i]].artist; }
+
+/* the songs in sel_idx[]; empty = the text when there are none; artist = the artist on the right (mixed lists) */
+static void song_list2(const char *title, const char *empty, int artist)
+{
+	struct list_view v = { title, nsel, 0, 0, song_label, artist ? song_artist : 0, 0, LI_TRACK, empty, 0 };
+	v.option = opt_music;
+	v.playable = song_playable;
+	for (;;) {
+		int s = list_run(&v);
+		if (s < 0) return;
+		play_songs(s, title);
+	}
+}
+
 static void song_list(const char *title)
 {
 	struct list_view v = { title, nsel, 0, 0, song_label, 0, 0, LI_TRACK, "No songs", 0 };
@@ -570,18 +585,46 @@ static void artists(void)
 	}
 }
 
-static const char *root_items[] = { "Shuffle all", "Songs", "Artists", "Albums" };
+static const char *root_items[] = { "Shuffle all", "Songs", "Artists", "Albums", "Recently added", "Most played", "Recently played", "Not heard lately" };
 static const char *root_label(int i) { return root_items[i]; }
+
+/* play history (hist.c): told once per run which songs exist, so new ones get their date */
+static const char **lib_paths(void)
+{
+	static const char **p; static int np;
+	if (np != nlib) { free(p); p = malloc(sizeof *p * (nlib ? nlib : 1)); np = p ? nlib : 0; if (!p) return 0; for (int i = 0; i < nlib; i++) p[i] = lib[i].path; }
+	return p;
+}
+static void hist_once(void)
+{
+	static int done;
+	if (done || !nlib) return;
+	const char **p = lib_paths();
+	long *mt = malloc(sizeof *mt * nlib);
+	if (p && mt) { for (int i = 0; i < nlib; i++) mt[i] = lib[i].mtime; hist_sync(p, mt, nlib); done = 1; }
+	free(mt);
+}
+static void smart_list(int kind, const char *title)
+{
+	static const char *const empty[] = { "No songs yet", "Nothing played yet. A song counts after half of it (or 4 minutes).",
+		"Nothing played yet", "Songs you played 3+ times and haven't heard for a month show up here" };
+	const char **p = lib_paths();
+	nsel = p ? hist_list(kind, p, nlib, sel_idx, kind == HL_ADDED ? 200 : 100) : 0;
+	song_list2(title, empty[kind], 1);
+}
 
 void music_menu(void)
 {
 	if (!load_library()) { message("Music", "No music found in H:\\Music.", "Copy it from the PC and come back."); msg_wait(3); return; }
-	struct list_view v = { "Music", 4, 0, 0, root_label, 0, 0, LI_FOLDER, 0, 0 };
+	hist_once();
+	struct list_view v = { "Music", 8, 0, 0, root_label, 0, 0, LI_FOLDER, 0, 0 };
 	v.option = opt_music;
 	for (;;) {
 		int s = list_run(&v);
 		if (s < 0) return;
+		v.sel = s;
 		nsel = 0;
+		if (s >= 4) { static const int k[4] = { HL_ADDED, HL_MOST, HL_RECENT, HL_FORGOTTEN }; smart_list(k[s - 4], root_items[s]); continue; }
 		if (s == 0 || s == 1) {
 			for (int i = 0; i < nlib; i++) sel_idx[nsel++] = i;
 			if (s == 0) play_songs2(rand() % (nsel ? nsel : 1), "Shuffle", 1);

@@ -36,7 +36,7 @@ def run(cmd, **kw):
 # 1. unit tests
 p = os.path.join(HB, 'hbplayer')
 exe = os.path.join(OUT, 'unit.exe')
-ok, _ = cc(exe, [os.path.join(HERE, 'unit.c')] + [os.path.join(p, f) for f in ('podsearch.c', 'fsname.c', 'batt.c', 'i18n.c', 'screens.c')] + [os.path.join(HB, 'common', 'gfx.c')])
+ok, _ = cc(exe, [os.path.join(HERE, 'unit.c')] + [os.path.join(p, f) for f in ('podsearch.c', 'fsname.c', 'batt.c', 'i18n.c', 'screens.c', 'eq.c', 'hist.c')] + [os.path.join(HB, 'common', 'gfx.c')])
 if ok:
     rc, out = run([exe, os.path.join(HERE, 'fixtures')])
     print(out.strip())
