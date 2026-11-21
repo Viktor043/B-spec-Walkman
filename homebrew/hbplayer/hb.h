@@ -268,7 +268,8 @@ void voice_boost(short *pcm, int n, int rate);
 void voice_boost_reset(void);
 double voice_saved_sec(void);
 /* eq.c headphone effects */
-extern int hp_xfeed, hp_loud, hp_autoeq;
+extern int hp_xfeed, hp_loud, hp_autoeq, hp_amp;
+extern const char *const amp_names[4];	/* eq.c: off, warm, vintage, tube */
 int autoeq_load(void);
 void autoeq_reload(void);
 void aout_set_track_gain(int cdb);	/* ReplayGain of the track (centi-dB) */

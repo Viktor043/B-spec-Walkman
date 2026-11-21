@@ -26,7 +26,7 @@ static void changed(void)
 /* ---------- Sound: one menu for everything audio (Settings > Sound and OPTION from any list / the player) ----------
  *   Now: ...               which path the audio takes (Max battery or processed); PLAY explains why
  *   Equalizer          >  on/off, preset, 5 bands, bass boost, stereo widening
- *   Headphones          >  crossfeed, loudness at low volume, AutoEq profile
+ *   Headphones          >  crossfeed, amp character, loudness at low volume, AutoEq profile
  *   Voice (podcasts, books) >  speed, silence trimming, voice boost
  *   Even volume          ReplayGain off / track / album
  *   Sony effects      >  VPT, Sony EQ, normalizer, DSEE (on the DSP)
@@ -56,6 +56,7 @@ static const struct { const char *label, *text; } info_texts[] = {
 	{ "Max. battery", "Lets Sony's DSP decode and play by itself whenever no effect of ours is needed. Longest battery life. From the next track." },
 	{ "Sony DSP", "Uses Sony's sound chip for decoding at all. Off: everything is decoded by the processor (more battery, needed only for testing). From the next track." },
 	{ "Crossfeed", "Lets each ear hear a little of the other channel's bass, as from speakers in a room. Hard-panned recordings stop pulling at one ear; mono and vocals stay as they are. Light, medium or strong." },
+	{ "Amp character", "How your headphones would sound from an amp with a higher output impedance: warm (10 ohm), vintage receiver (33 ohm) or tube amp (120 ohm). The bass around the headphones' resonance comes up a little, as it does on those amps." },
 	{ "Bass at low volume", "Loudness: at low volume the ear hears less bass and treble, so they are raised a little as the volume goes down." },
 	{ "Headphone profile", "Corrects the frequency response of your headphone model (AutoEq profile), towards a neutral sound." },
 	{ "Speed", "Playback speed for audiobooks and podcasts, without changing the pitch of the voice." },
@@ -198,17 +199,19 @@ static void voice_menu(void)
 
 static void headphones_menu(void)
 {
-	struct list_view v = { "Headphones", 3, 0, 0, it_label, it_value, 0, LI_NONE, 0, 0 };
+	struct list_view v = { "Headphones", 4, 0, 0, it_label, it_value, 0, LI_NONE, 0, 0 };
 	v.option = info_opt;
 	for (;;) {
 		snprintf(items[0], 48, "Crossfeed"); snprintf(values[0], 24, "%s", xfeed_names[hp_xfeed & 3]);
-		snprintf(items[1], 48, "Bass at low volume"); snprintf(values[1], 24, "%s", hp_loud ? "on" : "off");
-		snprintf(items[2], 48, "Headphone profile"); snprintf(values[2], 24, "%s", hp_autoeq ? "on" : "off");
+		snprintf(items[1], 48, "Amp character"); snprintf(values[1], 24, "%s", amp_names[hp_amp & 3]);
+		snprintf(items[2], 48, "Bass at low volume"); snprintf(values[2], 24, "%s", hp_loud ? "on" : "off");
+		snprintf(items[3], 48, "Headphone profile"); snprintf(values[3], 24, "%s", hp_autoeq ? "on" : "off");
 		int s = list_run(&v);
 		if (s < 0) return;
 		if (s == 0) hp_xfeed = (hp_xfeed + 1) % 4;
-		else if (s == 1) hp_loud = !hp_loud;
-		else if (s == 2) {
+		else if (s == 1) hp_amp = (hp_amp + 1) % 4;
+		else if (s == 2) hp_loud = !hp_loud;
+		else if (s == 3) {
 			if (!hp_autoeq) autoeq_reload();	/* a profile copied since the last try */
 			if (!hp_autoeq && !autoeq_load()) { message("Headphone profile", "Copy your headphones' AutoEq profile to H:\\HB\\headphones.txt", "(ParametricEQ.txt from autoeq.app)"); msg_wait(5); continue; }
 			hp_autoeq = !hp_autoeq;
@@ -259,7 +262,8 @@ static int sound_menu(int with_np)
 		{ static const char *pn[6] = { "off", "Heavy", "Pop", "Jazz", "Unique", "Custom" };
 		  snprintf(items[n], 48, "Equalizer"); snprintf(values[n], 24, "%s", pn[sony_eq < 0 || sony_eq > 5 ? 0 : sony_eq]); act[n++] = 2; (void)p; }
 		snprintf(items[n], 48, "Crossfeed"); snprintf(values[n], 24, "%s", xfeed_names[hp_xfeed & 3]); act[n++] = 10;
-		snprintf(items[n], 48, "Headphones"); snprintf(values[n], 24, "%s", hp_xfeed || hp_loud || hp_autoeq ? "effects" : "off"); act[n++] = 3;
+		snprintf(items[n], 48, "Amp character"); snprintf(values[n], 24, "%s", amp_names[hp_amp & 3]); act[n++] = 11;
+		snprintf(items[n], 48, "Headphones"); snprintf(values[n], 24, "%s", hp_xfeed || hp_amp || hp_loud || hp_autoeq ? "effects" : "off"); act[n++] = 3;
 		snprintf(items[n], 48, "Voice"); snprintf(values[n], 24, "%d.%02dx%s", eng_speed / 100, eng_speed % 100, voice_trim_on || voice_boost_on ? "+" : ""); act[n++] = 4;
 		{ static const char *vb[4] = { "normal", "+3 dB", "+6 dB", "+9 dB" };
 		  snprintf(items[n], 48, "Maximum volume"); snprintf(values[n], 24, "%s", vb[vol_boost & 3]); act[n++] = 9; }
@@ -279,6 +283,7 @@ static int sound_menu(int with_np)
 		case 2: eq_menu(); break;
 		case 3: headphones_menu(); break;
 		case 10: hp_xfeed = (hp_xfeed + 1) % 4; changed(); break;	/* at once: easy to compare by ear */
+		case 11: hp_amp = (hp_amp + 1) % 4; changed(); break;
 		case 4: voice_menu(); break;
 		case 5: replaygain_mode = (replaygain_mode + 1) % 3; settings_save(); break;
 		case 6: sony_fx_menu(); break;

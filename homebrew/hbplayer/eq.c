@@ -41,14 +41,28 @@ static int side_pos;
  *  - bass at low volume: loudness compensation (equal-loudness contours): the lower the volume, the more bass
  *    (and a little treble) is added back, up to +6 dB
  *  - headphone profile: an AutoEq parametric profile (H:\HB\headphones.txt, "ParametricEQ.txt" format:
- *    "Preamp: -6.2 dB" and "Filter N: ON PK|LSC|HSC Fc 105 Hz Gain 5.6 dB Q 0.70"), up to 10 filters */
+ *    "Preamp: -6.2 dB" and "Filter N: ON PK|LSC|HSC Fc 105 Hz Gain 5.6 dB Q 0.70"), up to 10 filters
+ *  - amp character (2026-11-21): how the headphones would sound from an amp with a higher output impedance
+ *    (a warm solid-state amp 10 ohm, a vintage receiver's jack 33 ohm, a tube amp / the old 120 ohm jack standard).
+ *    The headphone and the amp's output impedance form a voltage divider, and a dynamic driver's impedance peaks
+ *    at its resonance, so the bass around it comes up a little: that, and only that, is what such amps do to
+ *    headphones. Modelled exactly: Z(s) = Re + parallel RLC (peak Zmax at fs, quality Q), and
+ *    H(s) = Z / (Z + Zout), normalised to 1 at DC and in the treble: one biquad (bilinear, pre-warped at fs).
+ *    The headphone defaults to a typical 32 ohm dynamic (peak 50 ohm at 90 Hz, Q 2); the profile file can give
+ *    the real one: "Impedance: Re Zmax fs Q", e.g. "Impedance: 32 50 90 2". Balanced-armature IEMs have a
+ *    different curve (rising with frequency) that this does not model. */
 int hp_xfeed, hp_loud, hp_autoeq;	/* hp_xfeed: 0 off, 1 light, 2 medium, 3 strong */
+int hp_amp;	/* 0 off, 1 warm, 2 vintage, 3 tube */
+const char *const amp_names[4] = { "off", "warm", "vintage", "tube" };
+static const double amp_zout[4] = { 0, 10, 33, 120 };
+static double hz_re = 32, hz_max = 50, hz_fs = 90, hz_q = 2;	/* the headphone's impedance curve */
+static int hz_file;	/* 1 = from the profile file */
 const char *const xfeed_names[4] = { "off", "light", "medium", "strong" };
 static const double xf_hz[4] = { 0, 650, 700, 700 }, xf_db[4] = { 0, 9.5, 6.0, 4.5 };
 #define AUTOEQ_FILE "/contents/HB/headphones.txt"
 #define AUTOEQ_FILE_OLD "/contents/HB/auriculares.txt"	/* the Spanish builds' name, still read */
 #define NAQ 10
-static struct biq aq[NAQ], loud_lo, loud_hi;
+static struct biq aq[NAQ], loud_lo, loud_hi, ampz;
 static int naq, aq_loaded, loud_vol = -1;
 static double aq_pre;
 static int xf_lp, xf_hist[32], xf_pos, xf_a, xf_fn, xf_d;	/* crossfeed: side low-pass state, delay line, Q15 coefs */
@@ -92,6 +106,24 @@ static void design_q(struct biq *b, char type, double f0, double gain_db, double
 		(A + 1) - (A - 1) * c + sq2, 2 * ((A - 1) - (A + 1) * c), (A + 1) - (A - 1) * c - sq2, gain_db != 0);
 }
 
+/* amp character: H = Z/(Z+Zo) / (Re/(Re+Zo)), Z = Re + Rp·N/D with N = s/(w Q), D = s²/w² + s/(w Q) + 1
+ * -> H = (Re+Zo)/Re · (Re·D + Rp·N) / ((Re+Zo)·D + Rp·N); bilinear transform with s = K (1-z^-1)/(1+z^-1), K pre-warped
+ * so the peak lands exactly on fs. Returns the gain at fs in dB (for the headroom). */
+static double design_amp(struct biq *b, double zo, int rate)
+{
+	if (zo <= 0) { b->on = 0; return 0; }
+	double re = hz_re, rp = hz_max - hz_re, w = 2 * M_PI * hz_fs, q = hz_q, g = (re + zo) / re;
+	double K = w / tan(w / (2.0 * rate));
+	/* analog numerator n2 s² + n1 s + n0 and denominator d2 s² + d1 s + d0 */
+	double n2 = re / (w * w), n1 = (re + rp) / (w * q), n0 = re;
+	double d2 = (re + zo) / (w * w), d1 = (re + zo + rp) / (w * q), d0 = re + zo;
+	n2 *= g; n1 *= g; n0 *= g;
+	double K2 = K * K;
+	set_coefs(b, n2 * K2 + n1 * K + n0, 2 * (n0 - n2 * K2), n2 * K2 - n1 * K + n0,
+		d2 * K2 + d1 * K + d0, 2 * (d0 - d2 * K2), d2 * K2 - d1 * K + d0, 1);
+	return 20 * log10(g * hz_max / (hz_max + zo));
+}
+
 static double aq_param[NAQ][3]; static char aq_type[NAQ];	/* Fc, gain, Q and type of each AutoEq filter */
 
 /* the AutoEq profile (0 = no usable file); read once, again after autoeq_reload(); the filters are designed per
@@ -101,6 +133,7 @@ int autoeq_load(void)
 {
 	if (aq_loaded) return naq;
 	aq_loaded = 1; naq = 0; aq_pre = 0;
+	hz_re = 32; hz_max = 50; hz_fs = 90; hz_q = 2; hz_file = 0;
 	FILE *f = fopen(AUTOEQ_FILE, "r");
 	if (!f) f = fopen(AUTOEQ_FILE_OLD, "r");
 	if (!f) return 0;
@@ -108,6 +141,7 @@ int autoeq_load(void)
 	while (fgets(l, sizeof l, f) && naq < NAQ) {
 		double a, b, c; char on[8], ty[8]; int k;
 		if (sscanf(l, "Preamp: %lf", &a) == 1) { aq_pre = a; continue; }
+		{ double re, zm, fs, q; if (sscanf(l, "Impedance: %lf %lf %lf %lf", &re, &zm, &fs, &q) == 4 && re > 0 && zm >= re && fs > 5 && fs < 5000 && q > 0.1 && q < 20) { hz_re = re; hz_max = zm; hz_fs = fs; hz_q = q; hz_file = 1; continue; } }
 		if (sscanf(l, "Filter %d: %7s %7s Fc %lf Hz Gain %lf dB Q %lf", &k, on, ty, &a, &b, &c) == 6 && !strcmp(on, "ON")) {
 			char t = !strcmp(ty, "PK") ? 'P' : !strncmp(ty, "LS", 2) ? 'L' : !strncmp(ty, "HS", 2) ? 'H' : 0;
 			if (!t || a <= 0 || c <= 0) continue;
@@ -115,7 +149,7 @@ int autoeq_load(void)
 		}
 	}
 	fclose(f);
-	lg("eq: AutoEq profile, %d filters, preamp %.1f dB", naq, aq_pre);
+	lg("eq: AutoEq profile, %d filters, preamp %.1f dB%s", naq, aq_pre, hz_file ? ", impedance curve" : "");
 	return naq;
 }
 static void loud_design(int rate)
@@ -135,6 +169,7 @@ void eq_reset(void)
 	memset(side_hist, 0, sizeof side_hist); side_pos = 0;
 	for (int i = 0; i < NAQ; i++) memset(aq[i].x1, 0, sizeof aq[i].x1 * 5);
 	memset(loud_lo.x1, 0, sizeof loud_lo.x1 * 5); memset(loud_hi.x1, 0, sizeof loud_hi.x1 * 5);
+	memset(ampz.x1, 0, sizeof ampz.x1 * 5);
 	xf_lp = 0; memset(xf_hist, 0, sizeof xf_hist); xf_pos = 0;
 }
 
@@ -153,6 +188,9 @@ void eq_apply(int rate)
 		for (int i = 0; i < naq; i++) design_q(&aq[i], aq_type[i], aq_param[i][0], aq_param[i][1], aq_param[i][2], rate);
 	} else for (int i = 0; i < NAQ; i++) aq[i].on = 0;
 	loud_design(rate);
+	if (hp_amp < 0 || hp_amp > 3) hp_amp = 0;
+	if (hp_amp) autoeq_load();	/* the headphone's impedance curve, if the profile file has one */
+	{ double ag = design_amp(&ampz, amp_zout[hp_amp], rate); if (ag > maxdb) maxdb = ag; }
 	if (hp_loud && (VOLMAX - volume) * 0.45 > maxdb) maxdb = (VOLMAX - volume) * 0.45 > 6 ? 6 : (VOLMAX - volume) * 0.45;
 	if (hp_xfeed < 0 || hp_xfeed > 3) hp_xfeed = 0;
 	if (hp_xfeed) {
@@ -180,6 +218,7 @@ void eq_effects_desc(char *out, int max)
 	ADD(eq.wide, "wide stereo")
 	ADD(hp_xfeed, "crossfeed")
 	ADD(hp_loud, "bass at low volume")
+	ADD(hp_amp, "amp character")
 	ADD(hp_autoeq && naq, "headphone profile")
 	#undef ADD
 }
@@ -192,11 +231,12 @@ int eq_load_pct(void)
 	if (eq.wide) l += 3;
 	if (hp_xfeed) l += 9;
 	if (hp_loud) l += 14;
+	if (hp_amp) l += 5;
 	if (hp_autoeq) l += 5 * naq;
 	return l;
 }
 
-int eq_active(void) { return eq.on || eq.bass || eq.wide || hp_xfeed || hp_loud || (hp_autoeq && naq); }
+int eq_active(void) { return eq.on || eq.bass || eq.wide || hp_xfeed || hp_loud || hp_amp || (hp_autoeq && naq); }
 
 static inline int run_biq(struct biq *b, int ch, int x)
 {
@@ -224,6 +264,7 @@ void eq_process(short *pcm, int frames, int rate)
 		for (int k = 0; k < naq; k++) if (aq[k].on) { l = run_biq(&aq[k], 0, l); r = run_biq(&aq[k], 1, r); }
 		if (loud_lo.on) { l = run_biq(&loud_lo, 0, l); r = run_biq(&loud_lo, 1, r); }
 		if (loud_hi.on) { l = run_biq(&loud_hi, 0, l); r = run_biq(&loud_hi, 1, r); }
+		if (ampz.on) { l = run_biq(&ampz, 0, l); r = run_biq(&ampz, 1, r); }
 		if (hp_xfeed) {	/* only the side signal: L - R, low-passed and delayed, takes its bass from each ear */
 			xf_lp += (int)(((long long)(l - r - xf_lp) * xf_a) >> 15);
 			int d = xf_hist[(xf_pos - xf_d) & 31];
@@ -287,6 +328,7 @@ void eq_load(const char *statedir)
 	if (fscanf(f, " fx %d %d %d %d %d", &ft, &fb, &fx, &fl, &fa) == 5) {
 		voice_trim_on = !!ft; voice_boost_on = !!fb; hp_xfeed = fx < 0 || fx > 3 ? 0 : fx;	/* 0/1 from before 2026-11-21: 1 = light */ hp_loud = !!fl; hp_autoeq = !!fa;
 		if (hp_autoeq && !autoeq_load()) hp_autoeq = 0;	/* the profile file is gone */
+		int am; if (fscanf(f, " %d", &am) == 1) hp_amp = am < 0 || am > 3 ? 0 : am;	/* from 2026-11-21 */
 	}
 	fclose(f);
 }
@@ -299,6 +341,6 @@ void eq_save(const char *statedir)
 	fprintf(f, "%d %d %d %d %d %d %d %d\n", eq.on, eq.band[0], eq.band[1], eq.band[2], eq.band[3], eq.band[4], eq.bass, eq.wide);
 	fprintf(f, "sony %d %d %d %d %d %d %d\n", sony_vpt, sony_eq, sony_dn, dsp_enabled, sony_dsee, dsp_direct, 2);
 	fprintf(f, "seq %d %d %d %d %d %d %d\n", sony_cb, sony_band[0], sony_band[1], sony_band[2], sony_band[3], sony_band[4], sony_cs);
-	fprintf(f, "fx %d %d %d %d %d\n", voice_trim_on, voice_boost_on, hp_xfeed, hp_loud, hp_autoeq);
+	fprintf(f, "fx %d %d %d %d %d %d\n", voice_trim_on, voice_boost_on, hp_xfeed, hp_loud, hp_autoeq, hp_amp);
 	safe_close(f, tmp, fn);
 }

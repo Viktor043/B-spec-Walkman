@@ -146,6 +146,30 @@ static void test_crossfeed(void)
 	hp_xfeed = 0;
 }
 
+/* amp character: the default 32 ohm headphone (peak 50 ohm at 90 Hz) from 120 ohm: +2.90 dB at 90 Hz relative to the
+ * treble (both ends of the curve stay flat; the headroom pre-gain lowers everything by the same amount) */
+static double amp_gain(int lvl, double hz)
+{
+	enum { N = 44100 / 2 };
+	static short a[2 * N];
+	hp_amp = lvl; hp_xfeed = 0; hp_loud = 0; hp_autoeq = 0; eq.on = 0; eq.bass = 0; eq.wide = 0;
+	tone(a, N, hz, 1, 1); double in = rms(a, N, 0, N / 4);
+	eq_apply(44100); eq_process(a, N, 44100);
+	return 20 * log10(rms(a, N, 0, N / 4) / in);
+}
+static void test_amp(void)
+{
+	static const double zo[4] = { 0, 10, 33, 120 };
+	for (int lvl = 1; lvl <= 3; lvl++) {
+		double want = 20 * log10((50 / (50 + zo[lvl])) / (32 / (32 + zo[lvl])));
+		double peak = amp_gain(lvl, 90) - amp_gain(lvl, 10000), low = amp_gain(lvl, 15) - amp_gain(lvl, 10000);
+		CHECK(fabs(peak - want) < 0.15, "amp %d: +%.2f dB at fs, want +%.2f", lvl, peak, want);
+		CHECK(fabs(low) < 0.6, "amp %d: deep bass %.2f dB, want ~0", lvl, low);
+		CHECK(amp_gain(lvl, 10000) <= 0.01, "amp %d: no clipping headroom lost (treble %.2f dB)", lvl, amp_gain(lvl, 10000));
+	}
+	hp_amp = 0;
+}
+
 /* play history (hist.c): Last.fm's play rule, skips, shuffle ranks, the smart lists */
 static void test_hist(void)
 {
@@ -190,6 +214,7 @@ int main(int argc, char **argv)
 	test_kbd();
 	test_i18n();
 	test_crossfeed();
+	test_amp();
 	test_hist();
 	printf("unit: %d checks, %d failures\n", checks, fails);
 	return fails;
