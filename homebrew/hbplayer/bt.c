@@ -82,6 +82,36 @@ static int read_log(long from, char *buf, int max)
 
 static long log_size(void) { struct stat st; return stat(LOG, &st) ? 0 : st.st_size; }
 
+/* a2d's own log (/tmp, RAM) says why a pairing failed (the HCI status), but it is deleted when Bluetooth turns off:
+ * keep a copy on the drive, H:\HB\out\bt_a2d.txt (the previous one in bt_a2d.1.txt), with bc_attach's log (the
+ * chip / firmware version) in front. 2026-11-21, for the AirPods investigation. */
+#define A2D_KEEP "/contents/HB/out/bt_a2d.txt"
+static void keep_a2d_log(const char *why)
+{
+	struct stat st;
+	if (!stat(A2D_KEEP, &st) && st.st_size > 256 * 1024) rename(A2D_KEEP, "/contents/HB/out/bt_a2d.1.txt");
+	FILE *o = fopen(A2D_KEEP, "a");
+	if (!o) return;
+	fprintf(o, "\n===== %ld %s =====\n", (long)time(0), why);
+	static char buf[16384];
+	const char *src[2] = { "/tmp/bc_attach.log", LOG };
+	for (int k = 0; k < 2; k++) {
+		int fd = open(src[k], O_RDONLY);
+		if (fd < 0) { fprintf(o, "--- %s: none\n", src[k]); continue; }
+		long sz = lseek(fd, 0, SEEK_END), from = sz > 200 * 1024 ? sz - 200 * 1024 : 0;	/* the last 200 KB */
+		lseek(fd, from, SEEK_SET);
+		fprintf(o, "--- %s (%ld bytes%s)\n", src[k], sz, from ? ", the end" : "");
+		int n;
+		while ((n = read(fd, buf, sizeof buf)) > 0) { fwrite(buf, 1, n, o); hb_alive(); }
+		close(fd);
+	}
+	fprintf(o, "--- dmesg (the end)\n");
+	fclose(o);
+	system("dmesg 2>/dev/null | tail -n 150 >> " A2D_KEEP);	/* the stack's kernel module (hci_bchs) may say why */
+	sync();
+	lg("bt: a2d log kept (%s)", why);
+}
+
 static int helper_alive(void)
 {
 	if (pid_a2d <= 0) return 0;
@@ -250,6 +280,7 @@ void bt_shutdown(void)
 	fifo = -1;
 	system("/usr/local/test/bt/bt_test 4 > /dev/null 2>&1");
 	unlink(FIFO);
+	keep_a2d_log("bluetooth off");
 	unlink(LOG);
 	on = connected = dropped = 0;
 	aout_stop();
@@ -340,13 +371,14 @@ static int pair_connect(struct found *f, int do_pair)
 		const char *p1[] = { "passkey", "Bonding completed", "Bonding failed", 0 };
 		int r = wait_for(from, 25, p1);
 		if (r == 0) { send("0000\n"); const char *p2[] = { "Bonding completed", "Bonding failed", 0 }; r = wait_for(from, 30, p2) == 0 ? 1 : 2; }
-		if (r != 1) { lg("bt: bonding failed (%d)", r); return 0; }
+		if (r != 1) { lg("bt: bonding failed (%d)", r); keep_a2d_log("bonding failed"); return 0; }
 		from = log_size();
 	}
 	send("2");	/* immediately: the stack closes the ACL link right after bonding */
 	message("Bluetooth", "Connecting to", f->name);
 	const char *p3[] = { "AV connect confirm - success", "AV connect confirm - error", 0 };
-	if (wait_for(from, 30, p3) == 0) { connected = 1; save_dev(f->addr, f->name); logpos = log_size(); return 1; }
+	if (wait_for(from, 30, p3) == 0) { connected = 1; save_dev(f->addr, f->name); logpos = log_size(); keep_a2d_log("connected"); return 1; }
+	keep_a2d_log("connect failed");
 	return 0;
 }
 
