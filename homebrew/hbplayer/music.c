@@ -264,7 +264,13 @@ static void scan(const char *dir, int depth, const char *folder)
 		memset(s, 0, sizeof *s);
 		snprintf(s->path, sizeof s->path, "%s", p);
 		struct song *c = nold ? bsearch(s, old, nold, sizeof *old, cmp_path) : 0;
-		if (c && c->size == (long)st.st_size && c->mtime == (long)st.st_mtime) { *s = *c; cache_hits++; nlib++; continue; }
+		if (c && c->size == (long)st.st_size && c->mtime == (long)st.st_mtime) {
+			*s = *c; cache_hits++; nlib++;
+			/* caches written by the Spanish builds (before 2026-11-13) hold their fallback names */
+			if (!strcmp(s->artist, "Artista desconocido")) { snprintf(s->artist, sizeof s->artist, "Unknown artist"); cache_dirty = 1; }
+			if (!strcmp(s->album, "Sin álbum")) { snprintf(s->album, sizeof s->album, "No album"); cache_dirty = 1; }
+			continue;
+		}
 		if (quiet) { gave_up = 1; break; }	/* reading tags takes time: the visit does it, with its progress message */
 		cache_dirty = 1;
 		s->size = (long)st.st_size; s->mtime = (long)st.st_mtime;
@@ -451,10 +457,13 @@ static void play_songs2(int start, const char *ctx, int shuffle)
 	nowplaying_run();
 }
 
+static int song_playable(int i) { return row_playable(lib[sel_idx[i]].path); }
+
 static void song_list(const char *title)
 {
 	struct list_view v = { title, nsel, 0, 0, song_label, 0, 0, LI_TRACK, "No songs", 0 };
 	v.option = opt_music;
+	v.playable = song_playable;
 	for (;;) {
 		int s = list_run(&v);
 		if (s < 0) return;

@@ -764,6 +764,7 @@ int list_run(struct list_view *v)
 		else if (k == K_UP) v->sel = v->sel > 0 ? v->sel - 1 : v->n - 1;
 		else if (k == K_DOWN) v->sel = v->sel < v->n - 1 ? v->sel + 1 : 0;
 		else if (k == K_RIGHT && v->n) { pending_slide = 1; return v->sel; }	/* RIGHT opens (2026-11-18: PLAY is the playback key) */
+		else if (k == K_PLAY && v->playable && v->n && v->playable(v->sel) == 1) { beep(BEEP_ONE); pending_slide = 1; return v->sel; }	/* on a song: PLAY plays it (2026-11-21) */
 		else if (k == K_PLAY) play_key();
 		else if (k == K_BACK || k == K_LEFT) { pending_slide = -1; return -1; }	/* LEFT: back */
 		else if (k == K_OPTION && v->option && v->n) { pending_slide = 1; int r = v->option(v->sel); pending_slide = -1; redraw = 1; if (r == 1) return -2; }
@@ -1308,6 +1309,14 @@ static struct item folders[MAXITEMS];
 static struct track queue[MAXITEMS];
 static const char *tr_label(int i) { return tracks[i].name; }
 static int tr_mark(int i) { return !strcmp(lastfile, tracks[i].path); }
+/* PLAY on a row (list_view.playable): 2 = this file is the one loaded (PLAY plays / pauses it), 1 = start it */
+int row_playable(const char *path)
+{
+	if (!eng_active()) return 1;
+	struct eng_info e; eng_info(&e);
+	return e.path && !strcmp(e.path, path) ? 2 : 1;
+}
+static int tr_playable(int i) { return row_playable(tracks[i].path); }
 static int fo_extra;	/* rows before the folders: podcasts have "Check for new episodes" and "Add podcast" */
 static const char *fo_label(int i)
 {
@@ -1581,6 +1590,7 @@ reload:;
 		ntracks = list_dir(folders[b].path, 0, ".mp3", podcasts);
 		memcpy(tracks, items, sizeof tracks[0] * ntracks);
 		struct list_view t = { folders[b].name, ntracks, 0, 0, tr_label, 0, tr_mark, LI_TRACK, "No audio files", 0, 0, -1, podcasts ? episode_option : opt_audiobooks };
+		t.playable = tr_playable;
 		if (podcasts) { ep_setup(ntracks); t.ep = 1; t.thumb = ep_thumb; t.value = ep_value; t.state = ep_state; t.progress = ep_progress; }
 		for (int i = 0; i < ntracks; i++) if (tr_mark(i)) t.sel = i;
 		for (;;) {

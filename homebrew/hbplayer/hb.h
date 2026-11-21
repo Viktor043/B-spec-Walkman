@@ -51,6 +51,7 @@ void game_controls(int i);
 void calc_run(void);
 void play_key(void);		/* PLAY outside games: play / pause, held 3 s stop (hbplayer.c) */
 void playback_stop(void);
+int row_playable(const char *path);	/* list rows: 2 = this file is loaded (PLAY toggles it), 1 = PLAY starts it */
 int play_down(void);
 /* led.c: the NW-A91x notification light */
 #include "../common/led_a91x.h"

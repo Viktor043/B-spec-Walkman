@@ -49,6 +49,8 @@ struct list_view {
 	int ep;				/* podcast episodes: 5 rows of 51 px, 46 px cover, value as a second line, state + progress */
 	int (*state)(int);		/* ep rows: 0 normal, 1 new (orange dot on the cover), 2 already heard (dimmed) */
 	int (*progress)(int);		/* ep rows: % heard of an episode started, -1 = none */
+	int (*playable)(int);		/* rows are songs / chapters / episodes: PLAY on one starts it (list_run returns it, like RIGHT);
+					 * returning 2 = that row is the one loaded: PLAY plays / pauses it (held 3 s: stops) */
 };
 #define LIST_ROWS (ui_theme ? 8 : 9)
 #define LIST_Y0 32		/* y of the first row */
