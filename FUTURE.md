@@ -82,12 +82,38 @@ driver sets a frequency and reads signal strength; ISDB-T isn't broadcast in Eur
 - **Shopping list:** fine iron, flux, 0.1 mm enamelled wire, u.FL pigtail, slide switch, USB logic analyzer or 3.3 V
   USB-serial adapter, NanoVNA; maybe a level shifter and a bare SX1262 module.
 
-## 4. Bluetooth: AirPods on the A829
+## 4. Bluetooth: AirPods on the A829 — NOT POSSIBLE (closed 2026-11-22)
 
-Pairing failed. Likely causes, in order: AirPods not in pairing mode (case open, hold the back button until white);
-the A829's 2007 Bluetooth 2.0 chip pairs with a legacy PIN and AirPods may refuse it; the AirPods hopping back to an
-iPhone. Next: retry with the phone's Bluetooth off, then read the `bt:` lines in `HB/out/player_log.txt` (found the
-device? pairing refused? audio failed to start?). Older/simpler Bluetooth headphones are the reliable fallback.
+Direct AirPods pairing does not work and cannot be made to work in firmware. Do not re-attempt the approaches below.
+
+Investigated on the A829 (serial ...0869) with the AirPods Pro (classic addr 80:95:3A:DF:68:4B):
+- Discovery works: the A829 finds "Vik's AirPods" reliably.
+- Bonding always fails. The A829's 2008 chip is **Bluetooth 2.0** (CSR BlueCore, stack module `hci_bchs`), which
+  only does legacy PIN pairing. Secure Simple Pairing (SSP) arrived in BT 2.1; AirPods require it. This is a
+  hardware/stack generation gap, not a configuration issue, so no firmware change bridges it.
+- The a2d tool prints only "Bonding failed" (no HCI reason code). The full a2d/bc_attach/dmesg logs are now kept in
+  `HB/out/bt_a2d.txt` (commit cb385d4) for any future look; a search there once showed the stack itself oopsing
+  (`hci_bchs` NULL deref) on a second search in one session — restart clears it.
+
+Rejected software route "clone the Mac's bond" (copy the Mac's classic link key into `/var/hb/bt/sc_db.db` and spoof
+the chip's `PSKEY_BDADDR` to the Mac's address, so the AirPods reconnect to an existing bond without re-pairing):
+- Gate 1 (fatal): the Mac's link key is not extractable. On current macOS the classic link key / LE SMP keys are not
+  in any plist (`com.apple.Bluetooth.plist` has none; root's copy has none). `bluetoothd` keeps them in SIP-protected
+  storage. Getting the key would require disabling SIP + RE of bluetoothd — not worth it, and refused.
+- Gate 2/3 (also blocking, untested): CSR `sc_db.db` is an undocumented binary format, and overwriting `PSKEY_BDADDR`
+  needs CSR tooling (bccmd/pstool) not confirmed present on the device; either step can brick the A829's BT.
+- No device changes were made during the investigation (`/var/hb/bt` was and is empty).
+
+What works instead, best first:
+1. **3.5 mm Bluetooth transmitter** (e.g. Twelve South AirFly Pro). Pairs with AirPods the modern way; audio still
+   runs through our wired path, so crossfeed / amp character / EQ all apply. The real answer for AirPods. TODO: check
+   whether the AirFly's own pairing can be triggered without its buttons (it can't be driven from our menu — it is
+   downstream of the jack, invisible to us; the user pairs it with its own button).
+2. **Classic BT headphones** pair directly from the A829 menu (soundcore Q11i, JBL both confirmed classic devices in
+   the Mac's port list). This is the reliable on-device Bluetooth path.
+3. **Wired** (MDR-V6) with amp character + crossfeed.
+
+## 5. Player and UI ideas
 
 ## 5. Player and UI ideas
 
