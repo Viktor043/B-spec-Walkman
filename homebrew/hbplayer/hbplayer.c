@@ -852,9 +852,7 @@ int list_run(struct list_view *v)
 			else if (!eng_active()) v->sel = v->n ? v->n - 1 : 0;	/* idle: wrap to the bottom as before (held-repeat at the top stays) */
 		}
 		else if (k == K_DOWN) v->sel = v->sel < v->n - 1 ? v->sel + 1 : 0;
-		else if (k == K_RIGHT && v->n) { pending_slide = 1; return v->sel; }	/* RIGHT opens (2026-11-18: PLAY is the playback key) */
-		else if (k == K_PLAY && v->playable && v->n && v->playable(v->sel) == 1) { beep(BEEP_ONE); pending_slide = 1; return v->sel; }	/* on a song: PLAY plays it (2026-11-21) */
-		else if (k == K_PLAY) play_key();
+		else if ((k == K_RIGHT || k == K_PLAY) && v->n) { if (k == K_PLAY && v->playable && v->playable(v->sel) == 1) beep(BEEP_ONE); pending_slide = 1; return v->sel; }	/* RIGHT or centre opens the row (2026-11-22: centre is free for navigation; playback lives in the strip, reached with UP) */
 		else if (k == K_BACK || k == K_LEFT) { pending_slide = -1; return -1; }	/* LEFT: back */
 		else if (k == K_OPTION && v->option && v->n) { pending_slide = 1; int r = v->option(v->sel); pending_slide = -1; redraw = 1; if (r == 1) return -2; }
 		else if (k == K_BT && !hw_a91x) { pending_slide = 1; bt_menu(); pending_slide = -1; redraw = 1; }
@@ -2039,8 +2037,7 @@ static void home(void)
 			continue;
 		}
 		int ns = sel;
-		if (ui_theme && k == K_PLAY) { play_key(); redraw = 1; continue; }	/* PLAY: the playback key; RIGHT opens */
-		if (ui_theme && k == K_RIGHT) k = K_PLAY;	/* forward = open the row, as in every list */
+		if (ui_theme && k == K_RIGHT) k = K_PLAY;	/* RIGHT or centre opens the row (2026-11-22: centre freed from playback; use the RESUME tab / the strip for transport) */
 		if (ui_theme && k != K_PLAY && (k == K_UP || k == K_DOWN || k == K_LEFT || k == K_RIGHT)) {	/* SNRGY: a list under two tabs */
 			int pos = 0;
 			for (int r = 0; r < home_order_n; r++) if (home_order[r] == sel) pos = r;
