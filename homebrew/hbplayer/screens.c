@@ -111,6 +111,13 @@ static int dm_w(const char *s) { int n = 0; for (const unsigned char *p = (const
 /* the dots into the status band of the back buffer (274..320, shown on top): 4 px of border, 19 dot rows at 2 px,
  * 4 px of border (2026-11-18: 2 px more each side, the home list has room since it has 6 rows) */
 #define DM_Y 278
+int ui_strip_focus, ui_strip_flash;	/* strip.c focus state (declared in screens.h) */
+static inline uint16_t lighten565(uint16_t p, int f)	/* blend a 565 pixel toward white by f/256 */
+{
+	int r = (p >> 11) & 31, g = (p >> 5) & 63, b = p & 31;
+	r += (31 - r) * f >> 8; g += (63 - g) * f >> 8; b += (31 - b) * f >> 8;
+	return (uint16_t)((r << 11) | (g << 5) | b);
+}
 static void dm_flush(void)
 {
 	gfx_fill(0, 274, W, H - 274, th_strip);
@@ -123,6 +130,15 @@ static void dm_flush(void)
 		uint16_t *d = fb + (DM_Y + y * 2) * W + x * 2;
 		if (!dm_on[y][x]) { d[0] = th_dotoff; continue; }
 		d[0] = th_dot; d[1] = RGB(0x40, 0x40, 0x42);	/* a lit pixel of its 2x2 cell (fine dots, like the PMOLED's grid) */
+	}
+	if (ui_strip_flash > 0) {	/* a transport press: lighten the whole band smoothly (strip.c eases it to 0) */
+		int f = ui_strip_flash > 256 ? 256 : ui_strip_flash;
+		for (int y = 274; y < H; y++) { uint16_t *d = fb + y * W; for (int x = 0; x < W; x++) d[x] = lighten565(d[x], f); }
+	}
+	if (ui_strip_focus) {	/* focus mark: a 1 px Leica-red outline around the strip */
+		uint16_t c = RGB(0xE2, 0x06, 0x13);
+		for (int x = 0; x < W; x++) { fb[274 * W + x] = c; fb[(H - 1) * W + x] = c; }
+		for (int y = 274; y < H; y++) { fb[y * W] = c; fb[y * W + W - 1] = c; }
 	}
 }
 /* row 0 of the strip: [state + left text] ... [BT] [H] [battery] [24 h clock]; returns the column where the right part starts */

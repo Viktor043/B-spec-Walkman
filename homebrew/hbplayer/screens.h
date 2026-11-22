@@ -123,7 +123,9 @@ uint16_t scr_paper(void);		/* the page colour */	/* the reader's status: the SNR
 int scr_strip_marquee(double t);	/* SNRGY: advances the strip's scrolling title; 1 = it moved (redraw the band) */
 int scr_strip_scrolls(void);		/* SNRGY: the title is too long for the strip, so it scrolls */
 void scr_aod(void);			/* SNRGY always-on display: everything black but the strip */
-extern int ui_aod, ui_aod_now, ui_strip_calm, ui_aod_level;	/* + the always-on backlight (%, steps of 20: the LCD has 5 levels) */	/* settings: always-on display, strip refreshed every 5 s and still */		/* SNRGY: redraw the status strip (clock, progress) in the back buffer's status band */
+extern int ui_aod, ui_aod_now, ui_strip_calm, ui_aod_level;	/* + the always-on backlight (%, steps of 20: the LCD has 5 levels) */
+extern int ui_strip_focus;	/* the strip is the focused element (UP from a list's first row): a 1 px Leica-red outline */
+extern int ui_strip_flash;	/* 0..256: a transport press lightens the strip briefly to confirm the button */	/* settings: always-on display, strip refreshed every 5 s and still */		/* SNRGY: redraw the status strip (clock, progress) in the back buffer's status band */
 extern int ui_home_tab;		/* SNRGY home: 0 the list has the focus, 2 the RESUME header */
 extern const int home_order[];	/* SNRGY home: the slots in list order (no "Now playing": the RESUME tab is that) */
 extern const int home_order_n;

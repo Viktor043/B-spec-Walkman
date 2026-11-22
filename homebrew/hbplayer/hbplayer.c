@@ -694,6 +694,45 @@ static int change_volume(int k)
 
 int ui_volume_key(int k) { return change_volume(k); }	/* for screens with their own key loop (settings.c) */
 
+/* The playback strip as a focusable element (SNRGY): reached with UP from the first row of a list (strip.c idea,
+ * 2026-11-22). The list stays on screen; a 1 px Leica-red outline marks the focus and the D-pad becomes transport.
+ * Each transport press flashes the strip smoothly. DOWN or BACK (or 8 s idle) drops back to the list. */
+static void strip_focus_run(void)
+{
+	if (!eng_active()) return;	/* nothing playing: the strip is inert, the caller keeps today's wrap */
+	ui_strip_focus = 1;
+	double idle_t = now(), flash_t0 = 0;
+	int redraw = 1;
+	for (;;) {
+		if (flash_t0) {	/* a smooth triangular pulse, ~0.24 s */
+			double ph = now() - flash_t0, D = 0.24, h = D / 2;
+			if (ph >= D) { flash_t0 = 0; ui_strip_flash = 0; }
+			else ui_strip_flash = (int)(170 * (ph < h ? ph / h : (D - ph) / h));
+			redraw = 1;
+		}
+		if (popup_expired()) redraw = 1;
+		if (redraw && backlight_on && !popup_active()) { scr_strip_marquee(now()); scr_strip(); gfx_flip(); redraw = 0; }
+		idle_tick(0);	/* keeps np_update, the clock and Bluetooth live */
+		int k = poll_key(flash_t0 ? 20 : 300);
+		if (k == K_REDRAW) { redraw = 1; continue; }
+		if (!eng_active()) break;	/* playback ended (e.g. PLAY held 3 s) */
+		if (k < 0) { if (now() - idle_t > 8) break; continue; }	/* idle: fall back to the list */
+		idle_t = now();
+		if (k == K_DOWN || k == K_BACK) break;
+		else if (k == K_VOLUP || k == K_VOLDN) change_volume(k);	/* volume has its own popup, no flash */
+		else if (k == K_PLAY) { play_key(); flash_t0 = now(); redraw = 1; }
+		else if (k == K_LEFT || k == K_RIGHT) {
+			struct eng_info e; eng_info(&e);
+			int dir = k == K_RIGHT ? 1 : -1;
+			if (e.mode == ENG_MUSIC) { beep(dir > 0 ? BEEP_TWO : BEEP_THREE); if (dir > 0) eng_next(); else eng_prev(); }
+			else eng_seek(30 * dir);
+			flash_t0 = now(); redraw = 1;
+		}
+		/* UP: already the topmost element. OPTION / BT: ignored while the strip is focused. */
+	}
+	ui_strip_focus = 0; ui_strip_flash = 0;
+}
+
 /* ---------- lists ---------- */
 
 int (*list_idle_hook)(void);
@@ -796,7 +835,7 @@ int list_run(struct list_view *v)
 		if (k < 0) continue;
 		redraw = 1;
 		if (v->grid && v->n && (k == K_UP || k == K_DOWN || k == K_LEFT || k == K_RIGHT)) {	/* mosaic: up/down a row, left/right one */
-			if (k == K_UP) v->sel = v->sel >= 3 ? v->sel - 3 : v->sel;
+			if (k == K_UP) { if (v->sel >= 3) v->sel -= 3; else if (eng_active() && now() - held_since < 0.4) { strip_focus_run(); redraw = 1; } }	/* top row, playing: into the strip */
 			else if (k == K_DOWN) v->sel = v->sel + 3 < v->n ? v->sel + 3 : v->sel / 3 < (v->n - 1) / 3 ? v->n - 1 : v->sel;
 			else if (k == K_LEFT) v->sel = v->sel > 0 ? v->sel - 1 : v->n - 1;
 			else v->sel = v->sel < v->n - 1 ? v->sel + 1 : 0;
@@ -807,7 +846,11 @@ int list_run(struct list_view *v)
 			if (sorted < 0) sorted = list_sorted(v);
 			v->sel = letter_jump(v, k == K_DOWN ? 1 : -1, sorted, jump_ch);
 		}
-		else if (k == K_UP) v->sel = v->sel > 0 ? v->sel - 1 : v->n - 1;
+		else if (k == K_UP) {
+			if (v->sel > 0) v->sel--;
+			else if (eng_active() && now() - held_since < 0.4) { strip_focus_run(); redraw = 1; }	/* fresh UP on row 0, playing: into the strip */
+			else if (!eng_active()) v->sel = v->n ? v->n - 1 : 0;	/* idle: wrap to the bottom as before (held-repeat at the top stays) */
+		}
 		else if (k == K_DOWN) v->sel = v->sel < v->n - 1 ? v->sel + 1 : 0;
 		else if (k == K_RIGHT && v->n) { pending_slide = 1; return v->sel; }	/* RIGHT opens (2026-11-18: PLAY is the playback key) */
 		else if (k == K_PLAY && v->playable && v->n && v->playable(v->sel) == 1) { beep(BEEP_ONE); pending_slide = 1; return v->sel; }	/* on a song: PLAY plays it (2026-11-21) */
