@@ -40,9 +40,9 @@ void flip(void);			/* gfx_flip, or the pending slide transition */
 void nowplaying_run(void);
 /* ctxopt.c: OPTION inside a menu (what fits that menu) */
 enum { OPT_MUSIC = 1, OPT_ALBUMS, OPT_AUDIOBOOKS, OPT_BOOKS, OPT_GAMES, OPT_SONGS };
-enum { OA_NP = 1, OA_SHUFFLE, OA_REPEAT, OA_VIEW, OA_SOUND, OA_SPEED, OA_SLEEP, OA_COVERS, OA_VOICE, OA_BOOKSIZE, OA_BOOKLAND, OA_RESTART, OA_CONTROLS, OA_PLAYNEXT, OA_ENQUEUE, OA_SORT };
+enum { OA_NP = 1, OA_SHUFFLE, OA_REPEAT, OA_VIEW, OA_SOUND, OA_SPEED, OA_SLEEP, OA_COVERS, OA_VOICE, OA_BOOKSIZE, OA_BOOKLAND, OA_RESTART, OA_CONTROLS, OA_PLAYNEXT, OA_ENQUEUE, OA_SORT, OA_BOOKFONT };
 /* sort_set: which Sort row to show in a music list's OPTION menu (0 none, 1 songs, 2 albums, 3 artists); sort_mode the current order */
-struct opt_state { int np_music, np, shuffle, repeat, grid, big, speed, sleep, book_size, book_land, sort_set, sort_mode, has_grid; };
+struct opt_state { int np_music, np, shuffle, repeat, grid, big, speed, sleep, book_size, book_land, sort_set, sort_mode, has_grid, book_font; };
 extern int music_sort_ctx;	/* music.c: the sortable list currently open (0 none, 1 songs, 2 albums, 3 artists) */
 int opt_rows(int kind, const struct opt_state *st, char lab[][48], int *act);
 int opt_run(int kind, int sel);
@@ -120,7 +120,7 @@ void eng_toggle(void);
 void eng_next(void);
 void books_menu(void);
 void switch_to_sony(void);		/* Settings: leave for the Sony UI (and boot into it next time) */		/* reader.c: EPUB / TXT from /contents/Books */
-extern int ui_book_size, ui_book_land;	/* reader.c: zoom and orientation (pos.txt "book") */
+extern int ui_book_size, ui_book_land, ui_book_font;	/* reader.c: zoom, orientation and font (pos.txt "book") */
 extern int ui_fullscreen, ui_keep_awake;
 int volume_key(int k);			/* VOL+ / VOL- from any screen (hbplayer.c) */	/* a landscape page owns the whole screen (no strip refresh, no popups); never dark */
 const char *eng_queue_title(int i);	/* queue position i (play order) */

@@ -47,6 +47,7 @@ int opt_rows(int kind, const struct opt_state *st, char lab[][48], int *act)
 	case OPT_BOOKS: {
 		static const char *const sz[4] = { "small", "medium", "large", "extra large" };
 		ROW(OA_BOOKSIZE, "Text size: %s", sz[st->book_size & 3]);
+		ROW(OA_BOOKFONT, "Font: %s", gfx_book_face_name(st->book_font));
 		ROW(OA_BOOKLAND, "Orientation: %s", st->book_land ? "landscape" : "portrait");
 		ROW(OA_RESTART, "Start this book over");
 		if (st->has_grid) ROW(OA_VIEW, "%s", st->grid ? "Show as list" : "Show as grid");
@@ -71,7 +72,7 @@ static void state_now(struct opt_state *st)
 	st->np = eng_active();
 	{ struct eng_info e; eng_info(&e); st->np_music = st->np && e.mode == ENG_MUSIC; }
 	st->shuffle = eng_shuffle; st->repeat = eng_repeat; st->grid = ui_grid_ctx ? *ui_grid_ctx : 0; st->has_grid = ui_grid_ctx != 0; st->big = ui_big_rows;
-	st->speed = eng_speed; st->sleep = eng_sleep_left(); st->book_size = ui_book_size; st->book_land = ui_book_land;
+	st->speed = eng_speed; st->sleep = eng_sleep_left(); st->book_size = ui_book_size; st->book_land = ui_book_land; st->book_font = ui_book_font;
 	st->sort_set = music_sort_ctx;
 	st->sort_mode = music_sort_ctx == 1 ? ui_sort_songs : music_sort_ctx == 2 ? ui_sort_albums : music_sort_ctx == 3 ? ui_sort_artists : 0;
 }
@@ -97,6 +98,7 @@ int opt_run(int kind, int sel)
 		case OA_COVERS: ui_big_rows = !ui_big_rows; settings_save(); return 1;
 		case OA_VOICE: voice_quick_menu(); break;
 		case OA_BOOKSIZE: ui_book_size = (ui_book_size + 1) % 4; settings_save(); break;
+		case OA_BOOKFONT: ui_book_font = (ui_book_font + 1) % gfx_book_faces(); settings_save(); break;
 		case OA_BOOKLAND: ui_book_land = !ui_book_land; settings_save(); break;
 		case OA_RESTART: reader_restart(sel); return 1;
 		case OA_CONTROLS: game_controls(sel); break;

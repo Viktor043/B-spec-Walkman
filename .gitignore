@@ -106,7 +106,11 @@ hbtest
 dist/
 *.spec
 
-# --- SNRGY theme font: your own font file and what mkfont.py derives from it ---
-fonts/
-homebrew/common/ui_font.h
-homebrew/common/book_font.h
+# --- fonts: B-Spec builds use the SIL OFL fonts in fonts/ (licences in fonts/licenses) and commit the headers
+# mkfont.py makes from them. Never commit commercial fonts (the old prototype's DIN Alternate / Georgia) ---
+fonts/*
+!fonts/BarlowSemiCondensed-SemiBold.ttf
+!fonts/Literata*.ttf
+!fonts/CharisSIL-Regular.ttf
+!fonts/Merriweather*.ttf
+!fonts/licenses/

@@ -227,6 +227,8 @@ int main(int argc, char **argv)
 		save("21_libro");
 		static const char *sample = "\1Chapter One\nThe clock above the harbour office had run four minutes slow for as long as anyone in the town could remember, and nobody had ever thought to correct it. The ferries kept their own time, the fishermen kept the tide's, and the children kept whatever time the bells at the school decided to keep.";
 		ui_book_size = 3; reader_shot("The Harbour Clock", "M. Ostberg", sample); save("21c_libro_grande");
+		ui_book_size = 1; ui_book_font = 1; reader_shot("The Harbour Clock", "M. Ostberg", sample); save("21d_libro_charis");
+		ui_book_font = 2; reader_shot("The Harbour Clock", "M. Ostberg", sample); save("21e_libro_merriweather"); ui_book_font = 0;
 		ui_book_size = 1; ui_book_land = 1; { int r = gfx_rot; gfx_rot = 0; reader_shot("The Harbour Clock", "M. Ostberg", sample); save("21b_libro_horizontal"); gfx_rot = r; } ui_book_land = 0;
 	}
 	if (ui_theme) {	/* the strip: a long title scrolling, and the always-on display */

@@ -18,7 +18,7 @@
 
 #define BOOKS_DIR "/contents/Books"
 /* the page: portrait above the status strip, or landscape (PLAY) on the whole screen, 320 x 240, no strip */
-int ui_book_size = 1, ui_book_land;	/* saved in pos.txt: the zoom (face 2's size) and the orientation */
+int ui_book_size = 1, ui_book_land, ui_book_font;	/* saved in pos.txt: the zoom (face 2's size), the orientation, the font */
 #define RD_LH gfx_book_line()		/* line pitch of the reader face at the current zoom */
 #define RD_X 12
 #define RD_W ((ui_book_land ? H : W) - 24)
@@ -512,7 +512,7 @@ static void layout(const char *t, long n)
 {
 	nlines = 0;
 	int spw, saved_face = gfx_face, saved_caps = gfx_caps;
-	gfx_book_size = ui_book_size;
+	gfx_book_size = ui_book_size; gfx_book_face = ui_book_font;
 	gfx_face = 2; gfx_caps = 0;
 	spw = gfx_text_w(" ", 1);
 	long p = 0;
@@ -652,7 +652,7 @@ static void draw_page(int page)
 	if (ui_book_land) gfx_fill(0, 0, W, H, scr_paper());	/* the whole screen: no title, no strip */
 	else scr_page(bk.title);
 	int saved_face = gfx_face, saved_caps = gfx_caps;
-	gfx_book_size = ui_book_size;
+	gfx_book_size = ui_book_size; gfx_book_face = ui_book_font;
 	gfx_landscape = ui_book_land;
 	for (int r = 0; r < k; r++) {
 		int i = page * k + r;
@@ -765,8 +765,9 @@ static const char *reader_opt_label(int i)
 	case 1: return "Add bookmark";
 	case 2: return "Bookmarks";
 	case 3: snprintf(b, sizeof b, "Text size: %s", sz[ui_book_size < 0 ? 0 : ui_book_size > 3 ? 3 : ui_book_size]); return b;
-	case 4: snprintf(b, sizeof b, "Brightness: %d%%", ui_brightness); return b;
-	case 5: return ui_book_land ? "Orientation: landscape" : "Orientation: portrait";
+	case 4: snprintf(b, sizeof b, "Font: %s", gfx_book_face_name(ui_book_font)); return b;
+	case 5: snprintf(b, sizeof b, "Brightness: %d%%", ui_brightness); return b;
+	case 6: return ui_book_land ? "Orientation: landscape" : "Orientation: portrait";
 	}
 	return "";
 }
@@ -786,15 +787,16 @@ static int reader_menu(int *ch, long *off, int page)
 }
 static int reader_menu_in(int *ch, long *off, int page)
 {
-	struct list_view mv = { "Options", 6, 0, 0, reader_opt_label, 0, 0, LI_NONE, 0, 0 };
+	struct list_view mv = { "Options", 7, 0, 0, reader_opt_label, 0, 0, LI_NONE, 0, 0 };
 	int resized = 0, s;
 	for (;;) {
 		s = list_run(&mv);
 		if (s == 3) { int n = gfx_book_sizes() < 4 ? gfx_book_sizes() : 4; ui_book_size = (ui_book_size + 1) % (n > 0 ? n : 1); settings_save(); resized = 1; mv.sel = 3; continue; }
-		if (s == 4) { ui_brightness = ui_brightness >= 100 ? 20 : ui_brightness + 20; gfx_backlight(ui_brightness); settings_save(); mv.sel = 4; continue; }
+		if (s == 4) { ui_book_font = (ui_book_font + 1) % gfx_book_faces(); settings_save(); resized = 1; mv.sel = 4; continue; }	/* another font: lay out again */
+		if (s == 5) { ui_brightness = ui_brightness >= 100 ? 20 : ui_brightness + 20; gfx_backlight(ui_brightness); settings_save(); mv.sel = 5; continue; }
 		break;
 	}
-	if (s == 5) return 2;
+	if (s == 6) return 2;
 	if (s < 0) return resized ? 3 : 0;
 	if (s == 0) {	/* the chapters, the current one selected */
 		lv_book = &bk;

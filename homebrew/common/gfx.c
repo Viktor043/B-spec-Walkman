@@ -478,7 +478,23 @@ static uint16_t blend16(uint16_t d, uint16_t c, int a)	/* a 0..15 */
 /* gfx_book_size: which of the reader face's sizes (the reader zooms); gfx_landscape: text drawn turned 90 degrees
  * counter-clockwise (the Walkman held sideways, the keys on the right): x runs down the LCD, y from its right edge,
  * so a page of 320 x 240 fills the whole screen */
-int gfx_book_size, gfx_landscape;
+int gfx_book_size, gfx_landscape, gfx_book_face;	/* gfx_book_face: which of the reader's fonts (OPTION > Font) */
+int gfx_book_faces(void)
+{
+#ifdef BOOK_FACES
+	return BOOK_FACES;
+#else
+	return 1;
+#endif
+}
+const char *gfx_book_face_name(int i)
+{
+#ifdef BOOK_FACES
+	return book_font_names[i < 0 || i >= BOOK_FACES ? 0 : i];
+#else
+	(void)i; return "Serif";
+#endif
+}
 int gfx_book_sizes(void)
 {
 #ifdef BOOK_FONT
@@ -523,7 +539,8 @@ static int glyph(unsigned cp, int x, int y, uint16_t col, int scale, int draw)
 #ifdef BOOK_FONT
 	if (gfx_face == 2) {
 		int k = gfx_book_size < 0 ? 0 : gfx_book_size >= BOOK_FONT ? BOOK_FONT - 1 : gfx_book_size;
-		if (cp >= FONT_FIRST && cp <= 255 && book_font_gs[k][cp - FONT_FIRST].adv) return face_glyph(book_font_gs[k], book_font_pxs[k], cp, x, y, col, scale, draw);
+		int fc = gfx_book_face < 0 || gfx_book_face >= BOOK_FACES ? 0 : gfx_book_face;
+		if (cp >= FONT_FIRST && cp <= 255 && book_font_gs[fc][k][cp - FONT_FIRST].adv) return face_glyph(book_font_gs[fc][k], book_font_pxs[fc][k], cp, x, y, col, scale, draw);
 	}
 #endif
 #ifdef UI_FONT

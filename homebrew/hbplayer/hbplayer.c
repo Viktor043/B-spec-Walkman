@@ -907,7 +907,8 @@ static void pos_load(void)
 		if (!strncmp(line, "rows ", 5)) { ui_big_rows = atoi(line + 5) == 1; continue; }
 		if (!strncmp(line, "theme ", 6)) { ui_theme_set(atoi(line + 6)); continue; }
 		if (!strncmp(line, "aod ", 4)) { int a = 0, l = 20; sscanf(line + 4, "%d %d", &a, &l); ui_aod = a == 1; ui_aod_level = l < 20 ? 20 : l > 100 ? 100 : l / 20 * 20; continue; }
-		if (!strncmp(line, "book ", 5)) { int z = 1, o = 0; sscanf(line + 5, "%d %d", &z, &o); ui_book_size = z < 0 ? 0 : z > 7 ? 7 : z; ui_book_land = o == 1; continue; }
+		if (!strncmp(line, "book ", 5)) { int z = 1, o = 0, fo = 0; sscanf(line + 5, "%d %d %d", &z, &o, &fo); ui_book_size = z < 0 ? 0 : z > 7 ? 7 : z; ui_book_land = o == 1;
+			ui_book_font = fo < 0 || fo >= gfx_book_faces() ? 0 : fo; continue; }
 		if (!strncmp(line, "calm ", 5)) { ui_strip_calm = atoi(line + 5) == 1; continue; }
 		if (!strncmp(line, "led ", 4)) { ui_led = atoi(line + 4) != 0; continue; }
 		if (!strncmp(line, "vis ", 4)) continue;	/* the analyzer setting (removed 2026-11-18) */
@@ -948,7 +949,7 @@ void pos_save(void)
 	if (!f) { lg("cannot write %s", tmp); return; }
 	fprintf(f, "vol30 %d\nmode %d %d\nui %d %d\nalarm %d %d %d %d\nspeed %d\nrg %d\n", volume, eng_shuffle, eng_repeat, ui_brightness, ui_dim_secs, alarm_cfg.on, alarm_cfg.hour, alarm_cfg.min, alarm_cfg.src, eng_speed, replaygain_mode);
 	{ char fo[32]; focus_save(fo, sizeof fo); fprintf(f, "rows %d\ngrid %d\nbeep %d\npodc %s\nlang %d\nfocus %s\n", ui_big_rows, ui_album_grid, ui_beep, pod_country, ui_lang, fo); }
-	fprintf(f, "wall %d\ntheme %d\naod %d %d\ncalm %d\nbook %d %d\nvolmax %d\n", ui_wall, ui_theme, ui_aod, ui_aod_level, ui_strip_calm, ui_book_size, ui_book_land, vol_boost);
+	fprintf(f, "wall %d\ntheme %d\naod %d %d\ncalm %d\nbook %d %d %d\nvolmax %d\n", ui_wall, ui_theme, ui_aod, ui_aod_level, ui_strip_calm, ui_book_size, ui_book_land, ui_book_font, vol_boost);
 	fprintf(f, "led %d\n", ui_led);
 	fprintf(f, "gridv %d %d %d %d %d\n", ui_grid_home, ui_grid_years, ui_grid_pods, ui_grid_books, ui_grid_games);
 	fprintf(f, "sort %d %d %d\n", ui_sort_songs, ui_sort_albums, ui_sort_artists);
