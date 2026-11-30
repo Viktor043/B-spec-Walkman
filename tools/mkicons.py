@@ -87,6 +87,34 @@ with open(OUT, 'w') as o:
         for r in range(NB): o.write('\t\t' + ','.join(str(v) for v in px[r * NB:(r + 1) * NB]) + ',\n')
         o.write('\t},\n')
     o.write('};\n')
+    # the home grid's floating icons: each drawn big, turned 28 degrees about its vertical axis in perspective, at two
+    # sizes (normal, selected). One coverage map per icon and size; the firmware draws it twice (the side, offset and
+    # darker, then the face) for the thickness. 56 x 56, 4 bpp in bytes.
+    import numpy as np, math
+    B3, SS, F, DEG = 56, 8, 150.0, 28.0
+    home3d = ['focus', 'audiobook', 'music', 'games', 'settings', 'books', 'tools', 'alarm', 'calc']
+    def coeffs(dst, src):  # PIL PERSPECTIVE: output pixel (dst) -> input pixel (src)
+        A, b = [], []
+        for (x, y), (u, v) in zip(dst, src):
+            A.append([x, y, 1, 0, 0, 0, -u * x, -u * y]); b.append(u)
+            A.append([0, 0, 0, x, y, 1, -v * x, -v * y]); b.append(v)
+        return np.linalg.solve(np.array(A, float), np.array(b, float)).tolist()
+    o.write('#define SNRGY_ICON3D %d\n/* order: %s */\n' % (B3, ', '.join(home3d)))
+    o.write('static const unsigned char snrgy_icon3d[%d][2][%d] = {\n' % (len(home3d), B3 * B3))
+    for k in home3d:
+        src = Image.frombytes('L', (NB * SS, NB * SS), bytes(v * 17 for v in make(k, NB * SS)))  # drawn at 320 px: clean edges
+        o.write('\t{ /* %s */\n' % k)
+        for zoom in (0.92, 1.12):
+            th = math.radians(DEG); hw = NB * zoom / 2.0; C = B3 / 2.0
+            corners = []
+            for (x, y) in ((-hw, -hw), (hw, -hw), (hw, hw), (-hw, hw)):
+                sc = F / (F + x * math.sin(th)); corners.append(((C + x * math.cos(th) * sc) * SS, (C + y * sc) * SS))
+            n = NB * SS
+            im = src.transform((B3 * SS, B3 * SS), Image.PERSPECTIVE, coeffs(corners, [(0, 0), (n, 0), (n, n), (0, n)]), Image.BICUBIC)
+            px = [v >> 4 for v in im.resize((B3, B3), Image.LANCZOS).tobytes()]
+            o.write('\t\t{ ' + ','.join(str(v) for v in px) + ' },\n')
+        o.write('\t},\n')
+    o.write('};\n')
     # the cover placeholder: a smooth note, 96 px (drawn at 8x and downsampled like the small icons)
     B = 96
     im = Image.new('L', (B * 4, B * 4), 0); d = ImageDraw.Draw(im); k = B * 4 / 22.0

@@ -704,41 +704,49 @@ static uint16_t lerp565(uint16_t a, uint16_t b, int t, int n)	/* a .. b, step t 
 	    bl = (a & 31) + ((b & 31) - (a & 31)) * t / n;
 	return (uint16_t)(r << 11 | g << 5 | bl);
 }
-/* a rounded rectangle filled with a vertical gradient (the home tiles) */
-static void rrect_grad(int x, int y, int w, int h, int r, uint16_t c1, uint16_t c2)
-{
-	if (r * 2 > h) r = h / 2;
-	for (int j = 0; j < h; j++) {
-		int k = 0;
-		if (j < r || j >= h - r) {
-			int dy = j < r ? r - j : j - (h - r) + 1, dx = r;
-			while (dx > 0 && (dx - 1) * (dx - 1) + (dy - 1) * (dy - 1) >= r * r) dx--;
-			k = r - dx;
-		}
-		gfx_fill(x + k, y + j, w - 2 * k, 1, lerp565(c1, c2, j, h - 1));
-	}
-}
 /* the home's backdrop: a soft vertical gradient (lighter at the top), per look */
 static void home_backdrop(void)
 {
 	uint16_t top = ui_theme == 1 ? RGB(0xF8, 0xF6, 0xF1) : RGB(0x34, 0x35, 0x3A), bot = ui_theme == 1 ? RGB(0xCD, 0xC9, 0xC1) : RGB(0x0B, 0x0B, 0x0D);
 	for (int y = 0; y < BOTTOM_Y; y++) gfx_fill(0, y, W, 1, lerp565(top, bot, y, BOTTOM_Y - 1));
 }
-/* a raised tile: a soft shadow under it, a gradient face, a 1 px light edge on top; the icon casts a small shadow */
-static void home_plate(int x, int y, int w, int h, int on, int icon)
+/* blend colour c over the pixel at (x, y) with coverage a (0..255) */
+static void px_blend(int x, int y, uint16_t c, int a)
 {
-	int silver = ui_theme == 1;
-	uint16_t sh = silver ? RGB(0xA9, 0xA5, 0x9D) : RGB(0x02, 0x02, 0x03);
-	uint16_t f1 = on ? C_WHITE : silver ? RGB(0xFF, 0xFF, 0xFE) : RGB(0x45, 0x46, 0x4C);
-	uint16_t f2 = on ? lerp565(C_WHITE, silver ? C_BLACK : RGB(0x80, 0x80, 0x84), 3, 10) : silver ? RGB(0xE2, 0xDF, 0xD7) : RGB(0x22, 0x23, 0x27);
-	rrect(x + 1, y + 4, w, h, 10, lerp565(sh, silver ? RGB(0xCD, 0xC9, 0xC1) : RGB(0x0B, 0x0B, 0x0D), 4, 10), 1);	/* the outer, softer shadow */
-	rrect(x, y + 2, w, h, 10, sh, 1);
-	rrect_grad(x, y, w, h, 10, f1, f2);
-	gfx_fill(x + 8, y, w - 16, 1, on ? lerp565(C_WHITE, RGB(0xFF, 0xFF, 0xFF), 1, 2) : silver ? RGB(0xFF, 0xFF, 0xFF) : RGB(0x62, 0x63, 0x6A));	/* the light edge */
-	uint16_t ink = on ? C_BLACK : C_WHITE, ish = on ? lerp565(f2, C_BLACK, 3, 10) : silver ? RGB(0xC9, 0xC5, 0xBD) : RGB(0x10, 0x10, 0x12);
-	int ix = x + (w - SNRGY_ICON_BIG) / 2, iy = y + (h - SNRGY_ICON_BIG) / 2;
-	snrgy_icon_big_draw(icon, ix + 1, iy + 2, ish);
-	snrgy_icon_big_draw(icon, ix, iy, ink);
+	if (a <= 0 || x < 0 || x >= W || y < 0 || y >= BOTTOM_Y) return;
+	uint16_t *d = fb + y * W + x;
+	*d = a >= 255 ? c : lerp565(*d, c, a, 255);
+}
+/* the home grid's floating icons (pre-rendered in perspective by tools/mkicons.py): the side first, 2 px to the left
+ * and 1 down in a darker colour, then the face, so each icon has a thickness; a soft shadow ellipse on the floor
+ * under it. The selected one is the bigger rendering, lifted 6 px, its shadow wider and fainter. Integer only. */
+static int icon3d_slot(int k)
+{
+	switch (k) {
+	case 0: return 0; case 1: return 1; case 4: return 2; case 5: return 3; case 8: return 4;
+	case SNRGY_ICON_BOOKS: return 5; case SNRGY_ICON_TOOLS: return 6; case SNRGY_ICON_ALARM: return 7; case SNRGY_ICON_CALC: return 8;
+	}
+	return -1;
+}
+static void icon_float(int k, int cx, int cy, int on, uint16_t face, uint16_t side, uint16_t shadow)
+{
+	int sl = icon3d_slot(k);
+	if (sl < 0) return;
+	const unsigned char *m = snrgy_icon3d[sl][on ? 1 : 0];
+	int lift = on ? 6 : 0, x0 = cx - SNRGY_ICON3D / 2, y0 = cy - SNRGY_ICON3D / 2 - lift;
+	int sw = on ? 19 : 16, shh = on ? 5 : 4, scy = cy + (on ? 24 : 21), amp = on ? 80 : 110;
+	for (int y = -shh; y <= shh; y++) for (int x = -sw; x <= sw; x++) {
+		int d = x * x * 256 / (sw * sw) + y * y * 256 / (shh * shh);
+		if (d < 256) px_blend(cx + x, scy + y, shadow, (256 - d) * (256 - d) / 256 * amp / 256);
+	}
+	for (int pass = 0; pass < 2; pass++) {
+		int ox = pass ? 0 : -2, oy = pass ? 0 : 1;
+		uint16_t c = pass ? face : side;
+		for (int j = 0; j < SNRGY_ICON3D; j++) for (int i = 0; i < SNRGY_ICON3D; i++) {
+			int a = m[j * SNRGY_ICON3D + i];
+			if (a) px_blend(x0 + i + ox, y0 + j + oy, c, a * 17);
+		}
+	}
 }
 static void snrgy_home_grid(int sel, const char *nowline)
 {
@@ -749,7 +757,11 @@ static void snrgy_home_grid(int sel, const char *nowline)
 	int y0 = 38, ch = (BOTTOM_Y - GRID_CAP_H - y0) / 3;	/* 3 rows of 67 px x 80 */
 	for (int r = 0; r < 9; r++) {
 		int i = home_grid[r], cx = (r % 3) * 80, cy = y0 + (r / 3) * ch, on = !ui_home_tab && i == sel;
-		home_plate(cx + 8, cy + 3, 64, ch - 10, on, home_icon(i));
+		int silver = ui_theme == 1;
+		uint16_t face = on ? C_WHITE : lerp565(C_WHITE, silver ? RGB(0xE6, 0xE3, 0xDC) : RGB(0x24, 0x25, 0x29), 3, 10);
+		uint16_t side = silver ? RGB(0x9A, 0x96, 0x8E) : RGB(0x5A, 0x5B, 0x62), shadow = silver ? RGB(0x6E, 0x6A, 0x62) : RGB(0x00, 0x00, 0x00);
+		if (on) { side = silver ? RGB(0x8A, 0x86, 0x7E) : RGB(0x8C, 0x8D, 0x93); }
+		icon_float(home_icon(i), cx + 40, cy + ch / 2 - 2, on, face, side, shadow);
 		if (i == 1 && ui_pod_new > 0) { char n[8]; snprintf(n, sizeof n, "%d", ui_pod_new); gfx_text(cx + 74 - gfx_text_w(n, 1), cy + 3, n, on ? C_BLACK : C_GREY, 1); }
 	}
 	grid_caption_line(ui_home_tab ? "Resume" : home_name(sel), 0, 0);
