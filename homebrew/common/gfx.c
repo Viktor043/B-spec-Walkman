@@ -529,6 +529,10 @@ static int glyph(unsigned cp, int x, int y, uint16_t col, int scale, int draw)
 #ifdef UI_FONT
 	if (gfx_face && cp >= FONT_FIRST && cp <= 255 && ui_font_g0[cp - FONT_FIRST].adv) return face_glyph(ui_font_g0, ui_font_px0, cp, x, y, col, scale, draw);	/* adv 0: not in the font */
 #endif
+	if (cp == 0xB7 && gfx_face) {	/* the middle dot ("Album · Artist"): the UI font has none, so a 3 px dot at mid height */
+		if (draw) gfx_fill(x + 3 * scale, y + 10 * scale, 3 * scale, 3 * scale, col);
+		return 9 * scale;
+	}
 	return fsub ? sony_glyph(cp, x, y, col, scale, draw) : fallback_glyph(cp, x, y, col, scale, draw);
 }
 

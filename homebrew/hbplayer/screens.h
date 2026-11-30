@@ -46,7 +46,7 @@ struct list_view {
 	int bar_y;			/* -1 normally; during the selection slide: pixel y of the bar */
 	int (*option)(int);		/* optional OPTION-key action on the selected row; returning 1 ends list_run with -2 (reload) */
 	int big;			/* big rows: 4 of 64 px with a 60 px cover and the value as a second line (Settings > Display) */
-	int grid;			/* mosaic: 3x3 covers of 72 px; the selected name goes up to the title bar, the value under the grid */
+	int grid;			/* grid view: GRID_COLS x GRID_ROWS tiles of GRID_TH px, one caption line under them (the selected tile) */
 	int ep;				/* podcast episodes: 5 rows of 51 px, 46 px cover, value as a second line, state + progress */
 	int (*state)(int);		/* ep rows: 0 normal, 1 new (orange dot on the cover), 2 already heard (dimmed) */
 	int (*progress)(int);		/* ep rows: % heard of an episode started, -1 = none */
@@ -54,6 +54,8 @@ struct list_view {
 					 * returning 2 = that row is the one loaded: PLAY plays / pauses it (held 3 s: stops) */
 	int cmp;			/* compact cover rows: a small cover + one line (no song counter), more albums per screen */
 	int ncase;			/* draw the row labels (and value) in their own case: content, not the UI's upper case */
+	const char *(*caption)(int);	/* grid view: the selected tile's line under the grid ("Album · Artist · 1994"); default label */
+	const char *(*badge)(int);	/* grid view: a tile without a picture shows this word (GB, NES, TXT) under its initials */
 };
 #define LIST_ROWS (ui_theme ? 8 : 9)
 #define LIST_Y0 32		/* y of the first row */
@@ -64,8 +66,18 @@ struct list_view {
 #define CMP_ROWS 5		/* compact cover rows visible at once (the album list) */
 #define CMP_ROW_H 46
 #define CMP_THUMB 40
-#define GRID_TH 72		/* mosaic cover size, 3 per row, 3 rows */
-#define GRID_N 9
+/* grid view (2026-11-30): 4 columns of 60 px cells (56 px tiles) fill the width; the caption strip under them shows the
+ * selected tile in one line of the menu font, scrolling sideways when it is longer. GRID_ROWS 3 (chosen 2026-11-30):
+ * the title bar stays above a 4x3 grid, so you still see which album list / decade / folder you are in; 4 = no title
+ * bar, a 4x4 grid filling 240 px + the caption exactly (build with -DGRID_ROWS=4) */
+#define GRID_COLS 4
+#ifndef GRID_ROWS
+#define GRID_ROWS 3
+#endif
+#define GRID_CELL 60
+#define GRID_TH 56
+#define GRID_N (GRID_COLS * GRID_ROWS)
+#define GRID_CAP_H 34		/* the caption strip, just above the status strip */
 #define EP_ROWS (ui_theme ? 4 : 5)
 #define EP_ROW_H 51
 #define EP_THUMB 46
@@ -76,7 +88,9 @@ extern int ui_big_rows;		/* setting: lists with covers use big rows */
 extern int ui_wall;
 extern const char *const wall_names[WALL_COUNT];
 void scr_wall_changed(void);
-extern int ui_album_grid;	/* setting: album lists as a mosaic of covers (OPTION in the album list) */
+extern int ui_album_grid;	/* setting: album lists as a grid of covers (OPTION in the album list) */
+extern int ui_grid_home, ui_grid_years, ui_grid_pods, ui_grid_books, ui_grid_games;	/* grid view per screen (home: Settings > Display) */
+extern int *ui_grid_ctx;	/* the open list's grid setting, for OPTION's "Show as grid / list" (0: the list has no grid view) */
 extern int ui_sort_songs, ui_sort_albums, ui_sort_artists;	/* Sort row: 0 A-Z, 1 recently added, 2 year */
 extern int ui_pod_new;		/* home: episodes found by the last search and still to download (badge on Podcasts) */
 
@@ -126,6 +140,8 @@ void scr_page_status(const char *text);
 uint16_t scr_paper(void);		/* the page colour */	/* the reader's status: the SNRGY strip with the reading lines, Sony's bar with text */
 #define HOME_BOOKS 9			/* SNRGY home: the Books row (not a Sony grid slot) */
 #define HOME_TOOLS 10			/* SNRGY home: Tools (Focus, Alarm, Calculator) */
+#define HOME_ALARM 11			/* SNRGY home grid: Alarm and Calculator get their own tiles (they stay in Tools too) */
+#define HOME_CALC 12
 int scr_strip_marquee(double t);	/* SNRGY: advances the strip's scrolling title; 1 = it moved (redraw the band) */
 int scr_strip_scrolls(void);		/* SNRGY: the title is too long for the strip, so it scrolls */
 void scr_aod(void);			/* SNRGY always-on display: everything black but the strip */
@@ -135,7 +151,9 @@ extern int ui_strip_flash;	/* 0..256: a transport press lightens the strip brief
 extern int ui_home_tab;		/* SNRGY home: 0 the list has the focus, 2 the RESUME header */
 extern const int home_order[];	/* SNRGY home: the slots in list order (no "Now playing": the RESUME tab is that) */
 extern const int home_order_n;
+extern const int home_grid[9];	/* SNRGY home as a 3x3 grid: the slots in reading order */
 #define PLAYER_ART_BIG 216	/* SNRGY player: the cover, 12 px from the sides and the top; one control row under it */
+int batt_bars(int pct);		/* the strip battery: Sony's four stages, 3 bars .. 0 */
 void scr_volume(int vol, int volmax);
 void scr_hold(void);
 int scr_message(const char *title, const char *l1, const char *l2);	/* returns the y below the text */

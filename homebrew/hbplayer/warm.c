@@ -21,7 +21,7 @@
 #include <unistd.h>
 
 #define CACHE "/contents/HB/cache"
-#define THUMB_MAX (GRID_TH * GRID_TH * 2)	/* cache files up to the mosaic size are list thumbnails: read them */
+#define THUMB_MAX (72 * 72 * 2)	/* cache files up to 72 px are list thumbnails: read them (grid 56, big rows 60, compact 40) */
 
 static pid_t warm_pid = -1, covers_pid = -1;
 static double warm_t0, covers_t0;

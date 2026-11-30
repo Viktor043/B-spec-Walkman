@@ -35,7 +35,7 @@ double exp(double); double cos(double);	/* (math.h would clash with our log file
 #define MAXITEMS 1000	/* per folder; the arrays are static, only the entries used take RAM */
 int ui_brightness = 80, ui_dim_secs = 30;
 int ui_big_rows;	/* Settings > Display > Big rows with covers */
-int ui_album_grid;	/* album lists as a mosaic (OPTION in the album list) */
+int ui_album_grid;	/* album lists as a grid (OPTION in the album list) */
 int ui_sort_songs, ui_sort_albums, ui_sort_artists;	/* Sort row: 0 A-Z, 1 recently added, 2 year (songs/albums only) */
 int ui_beep;		/* Settings > Pitido */
 
@@ -800,9 +800,10 @@ int list_run(struct list_view *v)
 	if (v->sel >= v->n) v->sel = v->n ? v->n - 1 : 0;
 	for (;;) {
 		int old_top = v->top;
-		if (v->grid) {	/* mosaic: the top is always the start of a row of 3 */
-			if (v->sel < v->top) v->top = v->sel - v->sel % 3;
-			if (v->sel >= v->top + GRID_N) v->top = (v->sel / 3 - 2) * 3;
+		if (v->grid) {	/* grid: the top is always the start of a row */
+			if (v->top % GRID_COLS) v->top -= v->top % GRID_COLS;
+			if (v->sel < v->top) v->top = v->sel - v->sel % GRID_COLS;
+			if (v->sel >= v->top + GRID_N) v->top = (v->sel / GRID_COLS - (GRID_ROWS - 1)) * GRID_COLS;
 		} else {
 			if (v->sel < v->top) v->top = v->sel;
 			if (v->sel >= v->top + lv_rows(v)) v->top = v->sel - lv_rows(v) + 1;
@@ -835,9 +836,9 @@ int list_run(struct list_view *v)
 		if (k == K_REDRAW) { redraw = 1; continue; }
 		if (k < 0) continue;
 		redraw = 1;
-		if (v->grid && v->n && (k == K_UP || k == K_DOWN || k == K_LEFT || k == K_RIGHT)) {	/* mosaic: up/down a row, left/right one */
-			if (k == K_UP) { if (v->sel >= 3) v->sel -= 3; else if (eng_active() && now() - held_since < 0.4) { strip_focus_run(); redraw = 1; } }	/* top row, playing: into the strip */
-			else if (k == K_DOWN) v->sel = v->sel + 3 < v->n ? v->sel + 3 : v->sel / 3 < (v->n - 1) / 3 ? v->n - 1 : v->sel;
+		if (v->grid && v->n && (k == K_UP || k == K_DOWN || k == K_LEFT || k == K_RIGHT)) {	/* grid: up/down a row, left/right one; centre opens, BACK leaves */
+			if (k == K_UP) { if (v->sel >= GRID_COLS) v->sel -= GRID_COLS; else if (eng_active() && now() - held_since < 0.4) { strip_focus_run(); redraw = 1; } }	/* top row, playing: into the strip */
+			else if (k == K_DOWN) v->sel = v->sel + GRID_COLS < v->n ? v->sel + GRID_COLS : v->sel / GRID_COLS < (v->n - 1) / GRID_COLS ? v->n - 1 : v->sel;
 			else if (k == K_LEFT) v->sel = v->sel > 0 ? v->sel - 1 : v->n - 1;
 			else v->sel = v->sel < v->n - 1 ? v->sel + 1 : 0;
 		}
@@ -913,6 +914,8 @@ static void pos_load(void)
 		if (!strncmp(line, "volmax ", 7)) { vol_boost = atoi(line + 7); if (vol_boost < 0 || vol_boost > 3) vol_boost = 0; continue; }
 		if (!strncmp(line, "wall ", 5)) { ui_wall = atoi(line + 5); if (ui_wall < 0 || ui_wall >= WALL_COUNT) ui_wall = 0; continue; }
 		if (!strncmp(line, "grid ", 5)) { ui_album_grid = atoi(line + 5) == 1; continue; }
+		if (!strncmp(line, "gridv ", 6)) { int g[5] = { 0 }; sscanf(line + 6, "%d %d %d %d %d", &g[0], &g[1], &g[2], &g[3], &g[4]);
+			ui_grid_home = g[0] == 1; ui_grid_years = g[1] == 1; ui_grid_pods = g[2] == 1; ui_grid_books = g[3] == 1; ui_grid_games = g[4] == 1; continue; }
 		if (!strncmp(line, "sort ", 5)) { sscanf(line + 5, "%d %d %d", &ui_sort_songs, &ui_sort_albums, &ui_sort_artists);
 			if (ui_sort_songs < 0 || ui_sort_songs > 2) ui_sort_songs = 0; if (ui_sort_albums < 0 || ui_sort_albums > 2) ui_sort_albums = 0;
 			if (ui_sort_artists < 0 || ui_sort_artists > 1) ui_sort_artists = 0; continue; }
@@ -947,6 +950,7 @@ void pos_save(void)
 	{ char fo[32]; focus_save(fo, sizeof fo); fprintf(f, "rows %d\ngrid %d\nbeep %d\npodc %s\nlang %d\nfocus %s\n", ui_big_rows, ui_album_grid, ui_beep, pod_country, ui_lang, fo); }
 	fprintf(f, "wall %d\ntheme %d\naod %d %d\ncalm %d\nbook %d %d\nvolmax %d\n", ui_wall, ui_theme, ui_aod, ui_aod_level, ui_strip_calm, ui_book_size, ui_book_land, vol_boost);
 	fprintf(f, "led %d\n", ui_led);
+	fprintf(f, "gridv %d %d %d %d %d\n", ui_grid_home, ui_grid_years, ui_grid_pods, ui_grid_books, ui_grid_games);
 	fprintf(f, "sort %d %d %d\n", ui_sort_songs, ui_sort_albums, ui_sort_artists);
 	if (lastfile[0]) fprintf(f, "last %s\n", lastfile);
 	for (int i = 0; i < npos; i++) fprintf(f, "%ld %d %s\n", poss[i].bytes, poss[i].sec, poss[i].path);
@@ -1593,6 +1597,7 @@ static const char *ep_value(int i)
 static uint16_t fo_thumbs[MAXSHOWS][BIG_THUMB * BIG_THUMB];
 static signed char fo_tstate[MAXSHOWS];	/* 0 unknown, 1 ready, -1 none */
 static int fo_n, fo_px = 28, fo_count[MAXSHOWS], fo_new[MAXSHOWS], fo_books;
+static char fo_year[MAXSHOWS][8];	/* the first audio file's year (the grid's caption) */
 static char fo_val[32];
 /* the "Buscar nuevos" row's picture: a big orange download arrow over a base line on a dark tile (the same sign as
  * the status bar's download indicator), built once at the row's size */
@@ -1682,11 +1687,20 @@ static int fo_thumbs_pending(void)
 		snprintf(cj, sizeof cj, "%s/cover.jpg", folders[i].path);
 		int have = !access(cj, F_OK);
 		if (!have) { snprintf(cj, sizeof cj, "%s/folder.jpg", folders[i].path); have = !access(cj, F_OK); }
+		if (first[0] && fo_px == GRID_TH) music_file_year(first, fo_year[i]);	/* grid view: "Title · 2019" */
 		if (have) fo_tstate[i] = cover_load(cj, fo_thumbs[i], fo_px) ? 1 : -1;
 		else if (first[0]) fo_tstate[i] = cover_load(first, fo_thumbs[i], fo_px) ? 1 : -1;
 		return 1;
 	}
 	return 0;
+}
+
+static const char *fo_caption(int i)
+{
+	static char b[160];
+	if (i >= MAXSHOWS || !fo_year[i][0]) return fo_label(i);
+	snprintf(b, sizeof b, "%s · %s", fo_label(i), fo_year[i]);
+	return b;
 }
 
 /* OPTION in the Podcasts list: the phone / directory on the top rows, the show's own menu on a show */
@@ -1724,14 +1738,17 @@ reload:;
 	for (int i = extra; i < nf; i++) if (fo_mark(i)) v.sel = i;
 	if (keep_sel >= 0 && keep_sel < nf) v.sel = keep_sel;
 	/* covers for podcasts and audiobooks (big rows: 60 px and a file count as the second line) */
-	fo_n = nf < MAXSHOWS ? nf : MAXSHOWS; memset(fo_tstate, 0, sizeof fo_tstate); memset(fo_count, 0, sizeof fo_count); memset(fo_new, 0, sizeof fo_new);
-	fo_px = podcasts ? EP_THUMB : ui_big_rows ? BIG_THUMB : 28; fo_books = !podcasts;
+	fo_n = nf < MAXSHOWS ? nf : MAXSHOWS; memset(fo_tstate, 0, sizeof fo_tstate); memset(fo_count, 0, sizeof fo_count); memset(fo_new, 0, sizeof fo_new); memset(fo_year, 0, sizeof fo_year);
+	int grid = !podcasts && ui_grid_pods;	/* Pods & Audiobooks: grid view (OPTION) */
+	fo_px = podcasts ? EP_THUMB : grid ? GRID_TH : ui_big_rows ? BIG_THUMB : 28; fo_books = !podcasts;
 	v.thumb = fo_thumb; v.bar_y = -1;
 	if (podcasts) { v.ep = 1; v.value = fo_value_big; v.option = fo_option; }	/* shows like their episodes: cover, name, "12 episodes · 2 unplayed" */
-	else { v.big = ui_big_rows; if (ui_big_rows) v.value = fo_value_big; v.option = opt_audiobooks; }
+	else { v.grid = grid; v.big = !grid && ui_big_rows; if (v.big) v.value = fo_value_big; v.caption = fo_caption; v.option = opt_audiobooks; }
 	for (;;) {
 		list_idle_hook = fo_thumbs_pending;
+		if (!podcasts) ui_grid_ctx = &ui_grid_pods;
 		int b = list_run(&v);
+		ui_grid_ctx = 0;
 		list_idle_hook = 0;
 		if (b == -2) { keep_sel = v.sel; goto reload; }	/* a show was added / removed from its OPTION menu */
 		if (b < 0) return;
@@ -1770,6 +1787,7 @@ static struct item games[MAXITEMS];
 static char game_kind[MAXITEMS];	/* 'g' Game Boy, 'n' NES, 'd' Doom */
 static const char *ga_label(int i) { return games[i].name; }
 static const char *ga_value(int i) { return game_kind[i] == 'n' ? "NES" : game_kind[i] == 'd' ? "Doom" : game_kind[i] == 'a' ? "GBA" : "GB"; }
+static const char *ga_caption(int i) { static char b[160]; snprintf(b, sizeof b, "%s · %s", games[i].name, ga_value(i)); return b; }
 
 static int add_games(int n, const char *dir, const char *ext, char kind)
 {
@@ -1855,8 +1873,13 @@ static void games_menu(void)
 	struct list_view v = { "Games", n, 0, 0, ga_label, ga_value, 0, LI_NONE, "Copy games to H:\\Games (GB), Games\\GBA, Games\\NES, Games\\Doom", 0 };
 	v.ncase = 1;	/* game file names in their own case */
 	v.option = opt_games;
+	v.badge = ga_value; v.caption = ga_caption;	/* grid view: the system on the tile, "Name · NES" under the grid */
 	for (;;) {
+		v.grid = ui_grid_games;
+		ui_grid_ctx = &ui_grid_games;
 		int s = list_run(&v);
+		ui_grid_ctx = 0;
+		if (s == -2) continue;	/* Show as grid / list */
 		if (s < 0) return;
 		char kind = game_kind[s];
 		const char *bin = kind == 'n' ? HB_BIN "/nes" : kind == 'd' ? HB_BIN "/doom" : kind == 'a' ? HB_BIN "/gba" : HB_BIN "/gnuboy";
@@ -2102,6 +2125,20 @@ static void home(void)
 			continue;
 		}
 		int ns = sel;
+		if (ui_theme && ui_grid_home && (k == K_UP || k == K_DOWN || k == K_LEFT || k == K_RIGHT)) {	/* SNRGY grid: RESUME above 3x3 tiles */
+			int pos = 0;
+			for (int r = 0; r < 9; r++) if (home_grid[r] == sel) pos = r;
+			if (ui_home_tab) {
+				if (k == K_DOWN) { ui_home_tab = 0; sel = home_grid[0]; }
+				else if (k == K_UP) { if (eng_active()) strip_focus_run(); else { ui_home_tab = 0; sel = home_grid[6]; } }
+			}
+			else if (k == K_UP) { if (pos < 3) ui_home_tab = 2; else sel = home_grid[pos - 3]; }
+			else if (k == K_DOWN) { if (pos + 3 < 9) sel = home_grid[pos + 3]; else ui_home_tab = 2; }
+			else if (k == K_LEFT) sel = home_grid[(pos + 8) % 9];
+			else sel = home_grid[(pos + 1) % 9];
+			redraw = 1;
+			continue;
+		}
 		if (ui_theme && k == K_RIGHT) k = K_PLAY;	/* RIGHT or centre opens the row (2026-11-22: centre freed from playback; use the RESUME tab / the strip for transport) */
 		if (ui_theme && k != K_PLAY && (k == K_UP || k == K_DOWN || k == K_LEFT || k == K_RIGHT)) {	/* SNRGY: a list under two tabs */
 			int pos = 0;
@@ -2134,6 +2171,8 @@ static void home(void)
 			case 8: settings_menu(); break;
 			case HOME_BOOKS: books_menu(); break;	/* SNRGY home only */
 			case HOME_TOOLS: tools_menu(); break;
+			case HOME_ALARM: alarm_menu(); break;	/* home grid tiles */
+			case HOME_CALC: calc_run(); break;
 			}
 			pos_save();
 			ui_pod_new = dl_pending();

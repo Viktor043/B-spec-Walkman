@@ -186,6 +186,15 @@ static int read_flac_tags(int fd, long off, struct song *s, char *aartist, int a
 	return 1;
 }
 
+static void read_tags(const char *path, struct song *s);
+/* the release year in a file's tags ("" if none): the audiobook / podcast grid's caption */
+void music_file_year(const char *path, char *year)
+{
+	static struct song t;
+	memset(&t, 0, sizeof t);
+	read_tags(path, &t);
+	snprintf(year, 8, "%s", t.year);
+}
 static void read_tags(const char *path, struct song *s)
 {
 	int fd = open(path, O_RDONLY);
@@ -403,7 +412,18 @@ static const char *name_label(int i) { return names[i]; }
 /* thumbnails for the album list: one per name (the first song of the album), decoded lazily */
 static uint16_t *thumbs;		/* nnames x px x px */
 static signed char *thumb_state;	/* 0 unknown, 1 ready, -1 none */
-static int thumb_songidx[MAXT], name_count[MAXT], tpx = 28;	/* covers 28 px, 60 with big rows, 72 in the mosaic */
+static int thumb_songidx[MAXT], name_count[MAXT], tpx = 28;	/* covers 28 px, 60 with big rows, 56 in the grid */
+/* grid view: the album's line under the tiles, "Album · Artist · 1994" (thumb_songidx = its first song) */
+static const char *album_caption(int i)
+{
+	static char b[200];
+	const struct song *t = &lib[thumb_songidx[i]];
+	int l = snprintf(b, sizeof b, "%s", names[i]);
+	if (t->artist[0] && l < (int)sizeof b) l += snprintf(b + l, sizeof b - l, " · %s", t->artist);
+	if (t->year[0] && l < (int)sizeof b) snprintf(b + l, sizeof b - l, " · %s", t->year);
+	return b;
+}
+static int *album_gridp = &ui_album_grid;	/* which grid setting the album list follows (Albums, or a decade in Years) */
 static struct img album_thumb(int i)
 {
 	struct img im = { 0, 0, 0 };
@@ -432,7 +452,7 @@ static int thumbs_pending(void)
 static void thumbs_setup(void)
 {
 	free(thumbs); free(thumb_state);
-	tpx = ui_album_grid ? GRID_TH : CMP_THUMB;	/* compact album list: 40 px covers */
+	tpx = *album_gridp ? GRID_TH : CMP_THUMB;	/* grid tiles 56 px; compact album list: 40 px covers */
 	thumbs = calloc((size_t)nnames * tpx * tpx, 2); thumb_state = calloc(nnames, 1);
 	thumbs_t0 = now(); thumbs_logged = 0; thumbs_n = 0;
 }
@@ -590,13 +610,14 @@ static void album_songs(const char *artist, const char *album)
 static void album_view(struct list_view *v)
 {
 	thumbs_setup();
-	v->grid = ui_album_grid;
-	v->cmp = !ui_album_grid;	/* compact cover rows: ~5 albums, a small cover, the name only (no song counter) */
+	v->grid = *album_gridp;
+	v->cmp = !v->grid;	/* compact cover rows: ~5 albums, a small cover, the name only (no song counter) */
 	v->big = 0;
-	v->value = v->grid ? count_value : 0;	/* the counter stays under the mosaic, not on the list rows */
+	v->value = 0;
+	v->caption = album_caption;	/* grid view: album, artist and year under the tiles */
 	v->ncase = 1;		/* album names in their own case */
 	v->option = opt_albums;	/* playback order, sound, list / mosaic (ctxopt.c) */
-	v->top = v->grid ? v->sel - v->sel % 3 : v->sel;
+	v->top = v->grid ? v->sel - v->sel % GRID_COLS : v->sel;
 }
 
 /* all albums: an album name can appear under several artists. The songs sorted by album name group them (one
@@ -681,7 +702,9 @@ static void album_browse(const char *title)
 	for (;;) {
 		v.n = nnames;
 		list_idle_hook = thumbs_pending;
+		ui_grid_ctx = album_gridp;
 		int s = list_run(&v);
+		ui_grid_ctx = 0;
 		list_idle_hook = 0;
 		if (s == -2) { album_view(&v); continue; }
 		if (s < 0) { thumbs_free(); return; }
@@ -709,7 +732,9 @@ static void albums_of(const char *artist)
 		music_sort_ctx = top ? 2 : 0;
 		v.n = nnames;
 		list_idle_hook = thumbs_pending;
+		ui_grid_ctx = album_gridp;
 		int s = list_run(&v);
+		ui_grid_ctx = 0;
 		list_idle_hook = 0;
 		/* OPTION returned -2: the view (list/mosaic) or the sort order changed, so rebuild and redraw */
 		if (s == -2) { albums_fill(artist ? keep : 0); album_view(&v); continue; }
@@ -757,7 +782,9 @@ static void years_decade(int lo)
 	}
 	nnames = w;
 	char t[16]; snprintf(t, sizeof t, "%ds", lo);
+	album_gridp = &ui_grid_years;	/* a decade's albums keep their own list / grid choice */
 	album_browse(t);
+	album_gridp = &ui_album_grid;
 }
 static void years_menu(void)
 {

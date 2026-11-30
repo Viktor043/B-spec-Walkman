@@ -38,6 +38,7 @@ static const struct { const char *label, *text; } info_texts[] = {
 	{ "Brightness", "How bright the screen is. The panel has five real levels, so it goes in 20% steps." },
 	{ "Screen off after", "How long the screen stays on after the last key press. Playback goes on with the screen off; any key wakes it." },
 	{ "Big rows with covers", "Albums and audiobooks as big rows with the cover and a second line, instead of compact rows." },
+	{ "Home as grid", "The home screen as nine tiles (3 x 3) with the name of the selected one underneath, instead of a list." },
 	{ "Theme", "SNRGY silver (light) or SNRGY black (dark). Colours change at once, the music keeps playing." },
 	{ "Always-on display", "When the screen times out, the status strip at the top stays lit: time, battery and what is playing." },
 	{ "Always-on brightness", "How bright the strip stays when the always-on display is on. Lower lasts longer on battery." },
@@ -378,7 +379,7 @@ static void screen_menu(void)
 		snprintf(items[0], 48, "Brightness"); snprintf(values[0], 24, "%d%%", ui_brightness);
 		snprintf(items[1], 48, "Screen off after"); snprintf(values[1], 24, "%d s", ui_dim_secs);
 		snprintf(items[2], 48, "Big rows with covers"); snprintf(values[2], 24, "%s", ui_big_rows ? "on" : "off");
-		snprintf(items[3], 48, "Background"); snprintf(values[3], 24, "%s", wall_names[ui_wall]);
+		snprintf(items[3], 48, "Home as grid"); snprintf(values[3], 24, "%s", ui_grid_home ? "on" : "off");	/* (the Background row's place) */
 		snprintf(items[4], 48, "Theme"); snprintf(values[4], 24, "%s", theme_names[ui_theme]);
 		snprintf(items[5], 48, "Always-on display"); snprintf(values[5], 24, "%s", ui_aod ? "on" : "off");
 		snprintf(items[6], 48, "Always-on brightness"); snprintf(values[6], 24, "%d%%", ui_aod_level);
@@ -386,7 +387,7 @@ static void screen_menu(void)
 		{ static const char *const sz[4] = { "small", "medium", "large", "extra large" };
 		  snprintf(items[8], 48, "Book text size"); snprintf(values[8], 24, "%s", sz[ui_book_size < 0 ? 0 : ui_book_size > 3 ? 3 : ui_book_size]); }
 		snprintf(items[9], 48, "Notification light"); snprintf(values[9], 24, "%s", ui_led ? "on" : "off");
-		for (int r = 0; r < 10; r++) if (r != 3 && (r != 9 || hw_a91x)) { if (n != r) { memcpy(items[n], items[r], sizeof items[0]); memcpy(values[n], values[r], sizeof values[0]); } id[n++] = r; }
+		for (int r = 0; r < 10; r++) if ((r != 3 || ui_theme) && (r != 9 || hw_a91x)) { if (n != r) { memcpy(items[n], items[r], sizeof items[0]); memcpy(values[n], values[r], sizeof values[0]); } id[n++] = r; }
 		v.n = n;
 		int s = list_run(&v);
 		if (s < 0) return;
@@ -394,7 +395,7 @@ static void screen_menu(void)
 		if (s == 0) { ui_brightness = ui_brightness >= 100 ? 20 : ui_brightness + 20; gfx_backlight(ui_brightness); }	/* the LCD has 5 real levels */
 		else if (s == 1) ui_dim_secs = ui_dim_secs >= 120 ? 15 : ui_dim_secs * 2;
 		else if (s == 2) ui_big_rows = !ui_big_rows;	/* albums and audiobooks: from the next time the list opens */
-		else if (s == 3) { ui_wall = (ui_wall + 1) % WALL_COUNT; scr_wall_changed(); }
+		else if (s == 3) ui_grid_home = !ui_grid_home;	/* the SNRGY home: list or 3 x 3 tiles */
 		else if (s == 4) { ui_theme_set(ui_theme == 1 ? 2 : 1); scr_wall_changed(); }	/* SNRGY silver <-> SNRGY black */
 		else if (s == 5) ui_aod = !ui_aod;	/* the strip stays on when the screen times out (SNRGY looks) */
 		else if (s == 6) ui_aod_level = ui_aod_level >= 100 ? 20 : ui_aod_level + 20;

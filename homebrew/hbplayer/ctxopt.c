@@ -34,13 +34,14 @@ int opt_rows(int kind, const struct opt_state *st, char lab[][48], int *act)
 		}
 		ROW(OA_SHUFFLE, "Shuffle: %s", st->shuffle ? "on" : "off");
 		ROW(OA_REPEAT, "Repeat: %s", st->repeat == 1 ? "all" : st->repeat == 2 ? "one" : "off");
-		if (kind == OPT_ALBUMS) ROW(OA_VIEW, "%s", st->grid ? "Show as list" : "Show as grid");
+		if (st->has_grid) ROW(OA_VIEW, "%s", st->grid ? "Show as list" : "Show as grid");
 		ROW(OA_SOUND, "Sound");
 		break;
 	case OPT_AUDIOBOOKS:
 		ROW(OA_SPEED, "Speed: %d.%02dx", st->speed / 100, st->speed % 100);
 		if (st->sleep > 0) ROW(OA_SLEEP, "Sleep timer: %d min", st->sleep); else ROW(OA_SLEEP, "Sleep timer: off");
-		ROW(OA_COVERS, "Big covers: %s", st->big ? "on" : "off");
+		if (st->has_grid) ROW(OA_VIEW, "%s", st->grid ? "Show as list" : "Show as grid");
+		if (!st->grid) ROW(OA_COVERS, "Big covers: %s", st->big ? "on" : "off");
 		ROW(OA_VOICE, "Voice");
 		break;
 	case OPT_BOOKS: {
@@ -48,9 +49,11 @@ int opt_rows(int kind, const struct opt_state *st, char lab[][48], int *act)
 		ROW(OA_BOOKSIZE, "Text size: %s", sz[st->book_size & 3]);
 		ROW(OA_BOOKLAND, "Orientation: %s", st->book_land ? "landscape" : "portrait");
 		ROW(OA_RESTART, "Start this book over");
+		if (st->has_grid) ROW(OA_VIEW, "%s", st->grid ? "Show as list" : "Show as grid");
 		break; }
 	case OPT_GAMES:
 		ROW(OA_CONTROLS, "Controls");
+		if (st->has_grid) ROW(OA_VIEW, "%s", st->grid ? "Show as list" : "Show as grid");
 		break;
 	}
 #undef ROW
@@ -67,7 +70,7 @@ static void state_now(struct opt_state *st)
 	memset(st, 0, sizeof *st);
 	st->np = eng_active();
 	{ struct eng_info e; eng_info(&e); st->np_music = st->np && e.mode == ENG_MUSIC; }
-	st->shuffle = eng_shuffle; st->repeat = eng_repeat; st->grid = ui_album_grid; st->big = ui_big_rows;
+	st->shuffle = eng_shuffle; st->repeat = eng_repeat; st->grid = ui_grid_ctx ? *ui_grid_ctx : 0; st->has_grid = ui_grid_ctx != 0; st->big = ui_big_rows;
 	st->speed = eng_speed; st->sleep = eng_sleep_left(); st->book_size = ui_book_size; st->book_land = ui_book_land;
 	st->sort_set = music_sort_ctx;
 	st->sort_mode = music_sort_ctx == 1 ? ui_sort_songs : music_sort_ctx == 2 ? ui_sort_albums : music_sort_ctx == 3 ? ui_sort_artists : 0;
@@ -87,7 +90,7 @@ int opt_run(int kind, int sel)
 		case OA_NP: nowplaying_run(); return 0;
 		case OA_SHUFFLE: eng_shuffle = !eng_shuffle; settings_save(); break;
 		case OA_REPEAT: eng_repeat = (eng_repeat + 1) % 3; settings_save(); break;
-		case OA_VIEW: ui_album_grid = !ui_album_grid; settings_save(); return 1;
+		case OA_VIEW: if (ui_grid_ctx) { *ui_grid_ctx = !*ui_grid_ctx; settings_save(); } return 1;	/* the open list's own grid setting */
 		case OA_SOUND: sound_quick_menu(0); break;
 		case OA_SPEED: { static const int sp[] = { 100, 125, 150, 175, 200, 75 }; int i = 0; while (i < 6 && sp[i] != eng_speed) i++; eng_speed = sp[(i + 1) % 6]; settings_save(); break; }
 		case OA_SLEEP: { int m = eng_sleep_min; eng_set_sleep(m >= 60 ? 0 : m + 15); break; }

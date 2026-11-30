@@ -26,7 +26,7 @@ int ui_book_size = 1, ui_book_land;	/* saved in pos.txt: the zoom (face 2's size
 #define CHARS_PER_MIN 1100		/* reading speed for the time left (~200 words a minute) */
 
 struct chap { char href[256]; char name[96]; long size; };
-struct book { char path[PATHLEN]; char title[128], author[96]; int epub, nch; struct chap *ch; long total; char *txt; long txtlen; char cover[256]; };
+struct book { char path[PATHLEN]; char title[128], author[96]; int epub, nch; struct chap *ch; long total; char *txt; long txtlen; char cover[256]; char year[8]; };
 
 /* ---------------- zip ---------------- */
 
@@ -297,6 +297,7 @@ static int open_epub(struct book *b)
 	char *sl = strrchr(dir, '/'); if (sl) sl[1] = 0; else dir[0] = 0;
 	if (elem_text(o, "title", b->title, sizeof b->title)) clean_inline(b->title);
 	if (elem_text(o, "creator", b->author, sizeof b->author)) clean_inline(b->author);
+	{ char d[32]; if (elem_text(o, "date", d, sizeof d) && strspn(d, "0123456789") >= 4) snprintf(b->year, sizeof b->year, "%.4s", d); }	/* dc:date: the year (the grid's caption) */
 	/* manifest: id -> href; the spine in reading order */
 	int cap = 64; b->ch = calloc(cap, sizeof *b->ch);
 	char toc[256] = "", navdoc[256] = "";
@@ -968,6 +969,95 @@ static const char *book_value(int i)
 	return b;
 }
 
+/* ---------- the Books grid: each book's cover and "Title · Author · Year", read once and cached ---------- */
+struct bmeta { char title[128], author[96], year[8]; int cover; };
+static struct bmeta *bmeta;
+static uint16_t (*bthumb)[GRID_TH * GRID_TH];
+static signed char *bstate;	/* 0 not read yet, 1 read */
+
+static void year_from_name(const char *path, char *year)	/* "Title -- Author -- 2021 -- Publisher -- ..." */
+{
+	for (const char *p = strstr(path, " -- "); p; p = strstr(p + 4, " -- ")) {
+		const char *q = p + 4;
+		if (strspn(q, "0123456789") == 4 && (q[4] == ' ' || q[4] == '.' || !q[4]) && (q[0] == '1' || q[0] == '2')) { snprintf(year, 8, "%.4s", q); return; }
+	}
+}
+static void bgrid_cache_name(int i, char *fn, size_t n)
+{
+	struct stat st; unsigned h = 2166136261u;
+	for (const char *p = bpaths[i]; *p; p++) h = (h ^ (unsigned char)*p) * 16777619u;
+	if (!stat(bpaths[i], &st)) h ^= (unsigned)st.st_size * 2654435761u ^ (unsigned)st.st_mtime;
+	snprintf(fn, n, "%s/bookgrid/%08x.bin", statedir, h);
+}
+static void bgrid_read(int i)
+{
+	char fn[PATHLEN + 40]; bgrid_cache_name(i, fn, sizeof fn);
+	FILE *f = fopen(fn, "rb");
+	if (f) {
+		int ok = fread(&bmeta[i], sizeof bmeta[i], 1, f) == 1 && (!bmeta[i].cover || fread(bthumb[i], sizeof bthumb[i], 1, f) == 1);
+		fclose(f);
+		if (ok) return;
+	}
+	memset(&bmeta[i], 0, sizeof bmeta[i]);
+	year_from_name(bpaths[i], bmeta[i].year);
+	const char *ext = strrchr(bpaths[i], '.');
+	if (ext && !strcasecmp(ext, ".epub")) {
+		struct book *tb = calloc(1, sizeof *tb);
+		if (tb) {
+			snprintf(tb->path, sizeof tb->path, "%s", bpaths[i]);
+			if (!open_epub(tb)) {
+				snprintf(bmeta[i].title, sizeof bmeta[i].title, "%s", tb->title);
+				snprintf(bmeta[i].author, sizeof bmeta[i].author, "%s", tb->author);
+				if (tb->year[0]) snprintf(bmeta[i].year, sizeof bmeta[i].year, "%s", tb->year);
+				long n; char *d = tb->cover[0] ? zip_read(tb->cover, &n) : 0;
+				static uint16_t fit[GRID_TH * GRID_TH * 4]; int w = 0, h = 0;
+				if (d && image_fit((const unsigned char *)d, (size_t)n, fit, GRID_TH, GRID_TH * 4, &w, &h) && w > 0 && h > 0) {
+					/* fill the square tile: a tall cover is cropped to its middle, a wide one letterboxed on black */
+					memset(bthumb[i], 0, sizeof bthumb[i]);
+					int sy = h > GRID_TH ? (h - GRID_TH) / 2 : 0, dy = h < GRID_TH ? (GRID_TH - h) / 2 : 0, dx = (GRID_TH - w) / 2;
+					for (int y = 0; y < GRID_TH && y + sy < h; y++)
+						if (y + dy < GRID_TH) memcpy(bthumb[i] + (y + dy) * GRID_TH + dx, fit + (size_t)(y + sy) * w, (size_t)w * 2);
+					bmeta[i].cover = 1;
+				}
+				free(d);
+			}
+			book_free(tb); free(tb);
+		}
+	}
+	char dir[PATHLEN + 16]; snprintf(dir, sizeof dir, "%s/bookgrid", statedir); mkdir(dir, 0755);
+	f = fopen(fn, "wb");
+	if (f) { fwrite(&bmeta[i], sizeof bmeta[i], 1, f); if (bmeta[i].cover) fwrite(bthumb[i], sizeof bthumb[i], 1, f); fclose(f); }
+}
+static int books_pending(void)	/* list_idle_hook: one book per pass, the visible tiles first */
+{
+	for (int j = 0; j < nbooks; j++) {
+		int i = (list_vis_top + j) % nbooks;
+		if (bstate[i]) continue;
+		bstate[i] = 1;
+		bgrid_read(i);
+		return 1;
+	}
+	return 0;
+}
+static struct img book_thumb(int i)
+{
+	struct img im = { 0, 0, 0 };
+	if (bstate && bstate[i] && bmeta[i].cover) { im.w = im.h = GRID_TH; im.px = bthumb[i]; }
+	return im;
+}
+static const char *book_badge(int i) { const char *e = strrchr(bpaths[i], '.'); return e && !strcasecmp(e, ".txt") ? "TXT" : "EPUB"; }
+static const char *book_caption(int i)
+{
+	static char b[260];
+	const char *t = bstate && bstate[i] && bmeta[i].title[0] ? bmeta[i].title : book_label(i);
+	int l = snprintf(b, sizeof b, "%s", t);
+	if (bstate && bstate[i]) {
+		if (bmeta[i].author[0] && l < (int)sizeof b) l += snprintf(b + l, sizeof b - l, " · %s", bmeta[i].author);
+		if (bmeta[i].year[0] && l < (int)sizeof b) snprintf(b + l, sizeof b - l, " · %s", bmeta[i].year);
+	}
+	return b;
+}
+
 /* OPTION > Empezar este libro de nuevo: its position goes (bookmarks stay) */
 void reader_restart(int i)
 {
@@ -986,17 +1076,25 @@ void books_menu(void)
 	marks_load();
 	struct list_view v = { "Books", nbooks, 0, 0, book_label, book_value, 0, LI_NONE, "No books. Copy EPUB or TXT files to the Books folder.", 0 };
 	v.ncase = 1;		/* book titles are single files: their own case, not the UI upper case */
-	v.option = opt_books;	/* text size, orientation, start this book over (ctxopt.c) */
+	v.option = opt_books;	/* text size, orientation, start this book over, list / grid (ctxopt.c) */
+	v.caption = book_caption; v.badge = book_badge;
+	bmeta = calloc(nbooks ? nbooks : 1, sizeof *bmeta); bthumb = calloc(nbooks ? nbooks : 1, sizeof *bthumb); bstate = calloc(nbooks ? nbooks : 1, 1);
 	for (;;) {
 		v.n = nbooks;
+		v.grid = ui_grid_books && bmeta && bthumb && bstate;
+		v.thumb = v.grid ? book_thumb : 0;	/* covers only in the grid (the list keeps its plain rows) */
+		list_idle_hook = v.grid ? books_pending : 0;
+		ui_grid_ctx = &ui_grid_books;
 		int s = list_run(&v);
-		if (s == -2) { marks_load(); continue; }	/* "start over": the list shows 0 % again */
+		ui_grid_ctx = 0; list_idle_hook = 0;
+		if (s == -2) { marks_load(); continue; }	/* "start over" (0 % again) or Show as grid / list */
 		if (s < 0 || s >= nbooks) break;
 		v.sel = s;
 		reader_run(bpaths[s]);
 		marks_load();
 	}
 	free(bpaths); bpaths = 0; nbooks = 0;
+	free(bmeta); free(bthumb); free(bstate); bmeta = 0; bthumb = 0; bstate = 0;
 }
 #else
 /* screenshots: one page of `text` (paragraphs separated by '\n', '\1' starts a heading) as chapter 1 of 1 */

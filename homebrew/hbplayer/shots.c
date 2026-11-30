@@ -99,7 +99,11 @@ static const char **curv;
 static const char *val(int i) { return curv[i]; }
 
 static const uint16_t *gthumb_px, *ethumb_px;
-static struct img gthumb(int i) { struct img im = { GRID_TH, GRID_TH, gthumb_px + (size_t)(i % 9) * GRID_TH * GRID_TH }; if (i == 4) im.w = 0; return im; }
+static struct img gthumb(int i) { struct img im = { GRID_TH, GRID_TH, gthumb_px + (size_t)(i % 16) * GRID_TH * GRID_TH }; if (i == 13) im.w = 0; return im; }
+static struct img gthumb_books(int i) { struct img im = { GRID_TH, GRID_TH, gthumb_px + (size_t)((i + 5) % 16) * GRID_TH * GRID_TH }; if (i == 9) im.w = 0; return im; }
+static struct img gthumb_pods(int i) { struct img im = { GRID_TH, GRID_TH, gthumb_px + (size_t)((i * 3 + 2) % 16) * GRID_TH * GRID_TH }; return im; }
+static const char *badge_books(int i) { return i == 9 ? "TXT" : "EPUB"; }
+static const char *badge_games(int i) { return i < 8 ? "GB" : i < 10 ? "NES" : i < 11 ? "GBA" : "DOOM"; }
 static struct img ethumb(int i) { (void)i; struct img im = { EP_THUMB, EP_THUMB, ethumb_px }; return im; }
 static int epstate(int i) { return i < 2 ? 1 : i >= 3 ? 2 : 0; }
 static int epprog(int i) { return i == 2 ? 62 : -1; }
@@ -185,7 +189,7 @@ int main(int argc, char **argv)
 	  struct list_view y = { "Years", 7, 3, 0, lab, val, 0, LI_FOLDER, 0, 0, 0, -1 }; cur = dec; curv = decv; scr_list(&y); save("05b_anos"); }
 	{ static const char *q[] = { "Northern Lights", "Glass Rivers", "Ghost of the Harbor", "Slow Weather", "Paper Moon", "Static Bloom", "Long Way Home", "Blue Hour" };
 	  struct list_view qv = { "Queue", 8, 3, 0, lab, 0, mark2, LI_TRACK, 0, 0, 0, -1 }; qv.ncase = 1; cur = q; scr_list(&qv); save("07c_cola");
-	  struct opt_state qs = { 0 }; qs.np = qs.np_music = 1; qs.sort_set = 2; qs.repeat = 1;
+	  struct opt_state qs = { 0 }; qs.np = qs.np_music = 1; qs.sort_set = 2; qs.repeat = 1; qs.has_grid = 1;
 	  struct list_view ov = { "Options", 0, 2, 0, optl_label, 0, 0, LI_NONE, 0, 0, 0, -1 };
 	  ov.n = opt_rows(OPT_ALBUMS, &qs, optl, opta); scr_list(&ov); save("31b_opciones_albumes_orden"); }
 	v.title = "Artists"; v.n = 4; v.sel = 0; cur = artists; scr_list(&v); save("06_artistas");
@@ -321,6 +325,55 @@ int main(int argc, char **argv)
 		cur = al; curv = av;
 		struct list_view gv = { "Albums", 10, 1, 0, lab, val, 0, LI_NONE, 0, 0, gthumb, -1 };
 		gv.grid = 1; scr_list(&gv); save("06d_albumes_mosaico");
+	}
+	{	/* grid view (2026-11-30): home 3x3, then 4-column grids with the caption line */
+		static uint16_t tiles[16][GRID_TH * GRID_TH];
+		static const int hue[16][3] = { {200,70,60},{40,90,170},{230,170,40},{30,140,110},{150,50,140},{90,90,95},{220,110,150},{60,170,200},
+			{170,40,40},{240,220,200},{20,40,90},{120,160,60},{250,130,30},{80,30,120},{200,200,210},{10,90,80} };
+		for (int k = 0; k < 16; k++) for (int y = 0; y < GRID_TH; y++) for (int x = 0; x < GRID_TH; x++) {
+			int t = (x + y) * 100 / (2 * GRID_TH), ring = ((x - 28) * (x - 28) + (y - 24) * (y - 24)) < 260 + k * 30;
+			int rr = hue[k][0] * (140 - t) / 140, gg = hue[k][1] * (140 - t) / 140, bb = hue[k][2] * (140 - t) / 140;
+			if (ring && k % 3 == 0) { rr = 255 - rr / 2; gg = 255 - gg / 2; bb = 255 - bb / 2; }
+			if (k % 4 == 1 && (y / 7) % 2) { rr = rr * 3 / 4; gg = gg * 3 / 4; bb = bb * 3 / 4; }
+			tiles[k][y * GRID_TH + x] = RGB(rr, gg, bb);
+		}
+		FILE *bf = getenv("BIGART") ? fopen(getenv("BIGART"), "rb") : 0;	/* the site's cover on the first tile */
+		if (bf) { static uint16_t big[PLAYER_ART_BIG * PLAYER_ART_BIG]; if (fread(big, 2, PLAYER_ART_BIG * PLAYER_ART_BIG, bf) == PLAYER_ART_BIG * PLAYER_ART_BIG)
+			for (int y = 0; y < GRID_TH; y++) for (int x = 0; x < GRID_TH; x++) tiles[0][y * GRID_TH + x] = big[(y * PLAYER_ART_BIG / GRID_TH) * PLAYER_ART_BIG + x * PLAYER_ART_BIG / GRID_TH]; fclose(bf); }
+		gthumb_px = tiles[0];
+		int fh[HOME_SLOTS]; for (int i = 0; i < HOME_SLOTS; i++) fh[i] = 8;
+		ui_grid_home = 1; ui_home_tab = 0; scr_home(4, fh, 0); save("60_home_grid"); scr_home(HOME_CALC, fh, 0); save("60b_home_grid_calc"); ui_grid_home = 0;
+		const char *gal[] = { envor("NP_TITLE", "Pleasant Serenity"), "Blue Hour", "Lowlands", "Harbor Lights", "Paper Kings", "The Long Road", "Open Sky", "First Light",
+			"Live in Lisbon", "Static Bloom", "Northern Lights", "Slow Weather", "Glass Rivers", "Paper Moon", "Long Way Home", "Calm Water", "Coming Home", "Bright Static" };
+		static const char *gcap[] = { "Pleasant Serenity · Vangelis Angelopoulos Trio · 2024", "Blue Hour · June Harbor · 2019", "Lowlands (Deluxe Edition) · The Lanterns · 2012",
+			"Harbor Lights · Blue Meridian · 1998", "Paper Kings · Paper Satellites · 2005", "The Long Road · The Lanterns · 2016", "Open Sky · June Harbor · 2021",
+			"First Light · Blue Meridian · 1994", "Live in Lisbon · The Lanterns · 2018", "Static Bloom · Paper Satellites · 2009", "Northern Lights · June Harbor · 2014",
+			"Slow Weather · Blue Meridian · 1991", "Glass Rivers · The Lanterns · 2010", "Paper Moon · Paper Satellites · 2003", "Long Way Home · June Harbor · 2022",
+			"Calm Water · Blue Meridian · 1996", "Coming Home · The Lanterns · 2020", "Bright Static · Paper Satellites · 2007" };
+		cur = gal; curv = gcap;
+		struct list_view g4 = { "Albums", 18, 0, 0, lab, 0, 0, LI_NONE, 0, 0, gthumb, -1 };
+		g4.grid = 1; g4.ncase = 1; g4.caption = val; scr_list(&g4); save("61_albums_grid");
+		g4.sel = 2; g4.scroll = 60; scr_list(&g4); save("61b_albums_grid_scroll");
+		static const char *ycap[] = { "Harbor Lights · Blue Meridian · 1998", "First Light · Blue Meridian · 1994", "Slow Weather · Blue Meridian · 1991", "Calm Water · Blue Meridian · 1996", "Rain Songs · June Harbor · 1999", "Night Bus · The Lanterns · 1993" };
+		struct list_view gy = { "1990s", 6, 0, 0, lab, 0, 0, LI_NONE, 0, 0, gthumb, -1 };
+		curv = ycap; gy.grid = 1; gy.ncase = 1; gy.caption = val; scr_list(&gy); save("62_years_grid");
+		static const char *bl[] = { "Pride and Prejudice", "Moby Dick", "The Time Machine", "Dracula", "Middlemarch", "The Odyssey", "Walden", "Emma", "Persuasion", "Notes" };
+		static const char *bc[] = { "Pride and Prejudice · Jane Austen · 1813", "Moby Dick · Herman Melville · 1851", "The Time Machine · H. G. Wells · 1895", "Dracula · Bram Stoker · 1897",
+			"Middlemarch · George Eliot · 1871", "The Odyssey · Homer", "Walden · Henry David Thoreau · 1854", "Emma · Jane Austen · 1815", "Persuasion · Jane Austen · 1817", "Notes" };
+		static const char *bb[] = { "EPUB", "EPUB", "EPUB", "EPUB", "EPUB", "EPUB", "EPUB", "EPUB", "EPUB", "TXT" };
+		cur = bl; curv = bc;
+		struct list_view gb = { "Books", 10, 3, 0, lab, 0, 0, LI_NONE, 0, 0, gthumb_books, -1 };
+		gb.grid = 1; gb.ncase = 1; gb.caption = val; gb.badge = badge_books; scr_list(&gb); save("63_books_grid");
+		static const char *gl[] = { "Libbet and the Magic Floor", "Tobu Tobu Girl Deluxe", "2048", "Rex Runner", "Snake", "CrossConnect", "Geometrix", "Petris", "Thwaite", "Concentration Room", "uCity Advance", "freedoom1" };
+		static const char *gc[] = { "Libbet and the Magic Floor · GB", "Tobu Tobu Girl Deluxe · GB", "2048 · GB", "Rex Runner · GB", "Snake · GB", "CrossConnect · GB", "Geometrix · GB", "Petris · GB", "Thwaite · NES", "Concentration Room · NES", "uCity Advance · GBA", "freedoom1 · Doom" };
+		cur = gl; curv = gc;
+		struct list_view gg = { "Games", 12, 1, 0, lab, 0, 0, LI_NONE, 0, 0, 0, -1 };
+		gg.grid = 1; gg.ncase = 1; gg.caption = val; gg.badge = badge_games; scr_list(&gg); save("64_games_grid");
+		static const char *pl[] = { "The Weekly Signal", "History Hour", "Historias Breves", "Moby Dick (audiobook)", "The Hobbit", "Meditations" };
+		static const char *pc[] = { "The Weekly Signal · 2024", "History Hour · 2023", "Historias Breves · 2022", "Moby Dick (audiobook) · 2015", "The Hobbit · 2012", "Meditations · 2019" };
+		cur = pl; curv = pc;
+		struct list_view gp = { "Pods & Audiobooks", 6, 0, 0, lab, 0, 0, LI_NONE, 0, 0, gthumb_pods, -1 };
+		gp.grid = 1; gp.ncase = 1; gp.caption = val; scr_list(&gp); save("65_pods_grid");
 		static const char *et[] = { "EP#249 How a Film Score Is Recorded", "EP#248 Our First Week in the New Studio", "EP#247 Why Old Movies Still Look Great", "EP#246 Building a Set from Scratch", "EP#245 The Sound of Space", "EP#244 Old" };
 		static const char *ev[] = { "25 Jun · 1 h 12 min", "12 Jun · 58 min", "22 min left", "played", "played", "played" };
 		cur = et; curv = ev;

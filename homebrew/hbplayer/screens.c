@@ -141,6 +141,9 @@ static void dm_flush(void)
 		for (int y = 274; y < H; y++) { fb[y * W] = c; fb[y * W + W - 1] = c; }
 	}
 }
+/* Sony's battery: four stages, 3 bars (full) .. 0 (empty); the bars step at 70 / 40 / 15 % */
+int batt_bars(int pct) { return pct >= 70 ? 3 : pct >= 40 ? 2 : pct >= 15 ? 1 : 0; }
+
 /* row 0 of the strip: [state + left text] ... [BT] [H] [battery] [24 h clock]; returns the column where the right part starts */
 static int dm_status_row(const char *left)
 {
@@ -150,13 +153,13 @@ static int dm_status_row(const char *left)
 	if (tm) snprintf(clk, sizeof clk, "%02d:%02d", tm->tm_hour, tm->tm_min);
 	int c = DM_W - dm_w(clk);
 	dm_text(c, 0, clk, DM_W);
-	if (ui_st.batt >= 0) {	/* battery 12 x 7 with a nub and up to 4 bars */
+	if (ui_st.batt >= 0) {	/* battery 12 x 5 with a nub: Sony's four stages, three solid bars inside the outline, then empty */
 		int bx = c - 16;
 		for (int x = 0; x < 12; x++) { dm_dot(bx + x, 0); dm_dot(bx + x, 4); }
 		for (int y = 0; y < 5; y++) { dm_dot(bx, y); dm_dot(bx + 11, y); }
 		dm_dot(bx + 12, 1); dm_dot(bx + 12, 2); dm_dot(bx + 12, 3);
-		int bars = ui_st.batt >= 85 ? 4 : ui_st.batt >= 60 ? 3 : ui_st.batt >= 35 ? 2 : ui_st.batt >= 10 ? 1 : 0;
-		for (int i = 0; i < bars; i++) { dm_dot(bx + 2 + i * 2, 2); dm_dot(bx + 3 + i * 2, 2); }	/* one dot row of charge inside the outline */
+		int bars = batt_bars(ui_st.batt);
+		for (int i = 0; i < bars; i++) for (int y = 1; y <= 3; y++) { dm_dot(bx + 2 + i * 3, y); dm_dot(bx + 3 + i * 3, y); }	/* 2 x 3 dots each, 1 apart */
 		c = bx - 2;
 		if (ui_st.charging) c = dm_text(c - 6, 0, "+", DM_W) - 8;
 	}
@@ -672,13 +675,48 @@ static void snrgy_icon_draw(int k, int x, int y, uint16_t c)
 		*d = (uint16_t)(r << 11 | g << 5 | b);
 	}
 }
+/* the same line icons at 40 px (the home grid) */
+static void snrgy_icon_big_draw(int k, int x, int y, uint16_t c)
+{
+	for (int j = 0; j < SNRGY_ICON_BIG; j++) for (int i = 0; i < SNRGY_ICON_BIG; i++) {
+		int a = snrgy_icon_big[k][j * SNRGY_ICON_BIG + i];
+		if (!a) continue;
+		uint16_t *d = fb + (y + j) * W + x + i, q = *d;
+		int r = ((q >> 11) * (15 - a) + (c >> 11) * a) / 15, g = (((q >> 5) & 63) * (15 - a) + ((c >> 5) & 63) * a) / 15, b = ((q & 31) * (15 - a) + (c & 31) * a) / 15;
+		*d = (uint16_t)(r << 11 | g << 5 | b);
+	}
+}
+static int home_icon(int i) { return i == HOME_BOOKS ? SNRGY_ICON_BOOKS : i == HOME_TOOLS ? SNRGY_ICON_TOOLS : i == HOME_ALARM ? SNRGY_ICON_ALARM : i == HOME_CALC ? SNRGY_ICON_CALC : i; }
+static const char *home_name(int i) { return i == HOME_BOOKS ? "Books" : i == HOME_TOOLS ? "Tools" : i == HOME_ALARM ? "Alarm" : i == HOME_CALC ? "Calculator" : home_labels[i]; }
+const int home_grid[9] = { 4, HOME_BOOKS, 1, 5, 0, HOME_ALARM, HOME_CALC, HOME_TOOLS, 8 };	/* Music Books Pods / Games Focus Alarm / Calculator Tools Settings */
 int ui_home_tab;	/* 0 the list, 2 RESUME (the header) */
+int ui_grid_home, ui_grid_years, ui_grid_pods, ui_grid_books, ui_grid_games;	/* grid view per screen (saved in pos.txt "gridv") */
+int *ui_grid_ctx;	/* the open list's grid setting (OPTION: Show as grid / list), set around list_run */
 const int home_order[] = { 4, HOME_BOOKS, 1, 5, HOME_TOOLS, 8 };	/* Music, Books, Audiobooks & Pods, Games, Tools, Settings (2026-11-17) */
 const int home_order_n = 6;
 #define HOME_RH 36	/* six rows, the block (with RESUME above it) centred between the top and the strip */
 #define HOME_Y0 (TITLE_H + 1 + (BOTTOM_Y - TITLE_H - 1 - home_order_n * HOME_RH) / 2)
+static void grid_caption_line(const char *s, int scroll, int ncase);
+static void snrgy_home_grid(int sel, const char *nowline)
+{
+	bg_fill(0, 0, W, BOTTOM_Y, 0);
+	int tx = 12, w = gfx_text_w("Resume", 1), hy = 6;	/* RESUME as in the list: the header above the tiles */
+	if (ui_home_tab) rrect(tx - 7, hy, w + 14, 24, 6, ui_theme == 1 ? th_rule : C_WHITE, 1);
+	gfx_text(tx, hy + 1, "Resume", RGB(0xE2, 0x06, 0x13), 1);
+	int y0 = 38, ch = (BOTTOM_Y - GRID_CAP_H - y0) / 3;	/* 3 rows of 67 px x 80 */
+	for (int r = 0; r < 9; r++) {
+		int i = home_grid[r], cx = (r % 3) * 80, cy = y0 + (r / 3) * ch, on = !ui_home_tab && i == sel;
+		if (on) rrect(cx + 5, cy + 2, 70, ch - 4, 8, C_WHITE, 1);
+		snrgy_icon_big_draw(home_icon(i), cx + 20, cy + (ch - SNRGY_ICON_BIG) / 2, on ? C_BLACK : C_WHITE);
+		if (i == 1 && ui_pod_new > 0) { char n[8]; snprintf(n, sizeof n, "%d", ui_pod_new); gfx_text(cx + 74 - gfx_text_w(n, 1), cy + 3, n, on ? C_BLACK : C_GREY, 1); }
+	}
+	grid_caption_line(ui_home_tab ? "Resume" : home_name(sel), 0, 0);
+	bottom_bar(BB_NOTE, nowline, C_WHITE);
+}
+
 static void snrgy_home(int sel, const char *nowline)
 {
+	if (ui_grid_home) { snrgy_home_grid(sel, nowline); return; }
 	bg_fill(0, 0, W, BOTTOM_Y, 0);
 	/* the header: RESUME (what played last), reached with UP from the first row */
 	{
@@ -829,29 +867,81 @@ static void sel_bar_h(int y, int scrollbar, int h)
 	else gfx_vgrad(0, y, scrollbar ? W - 8 : W, LIST_ROW_H, RGB(255, 222, 140), RGB(255, 170, 0));
 }
 
-/* mosaic: 3x3 covers, the selected one framed in orange; its name is the title, its value under the grid */
+/* ---------- grid view ---------- */
+
+/* a line of text in [x0, x1): centred when it fits, else shifted left by `scroll` px and clipped (the marquee) */
+static void text_marquee(int x0, int x1, int y, const char *s, uint16_t c, int scroll)
+{
+	int tw = gfx_text_w(s, 1);
+	if (tw <= x1 - x0) { gfx_text(x0 + (x1 - x0 - tw) / 2, y, s, c, 1); return; }
+	if (scroll <= 0) { gfx_text_clip(x0, y, s, c, x1 - x0); return; }
+	static uint16_t save[W * (LINE_H + 4)];
+	for (int r = 0; r < LINE_H + 4; r++) memcpy(save + r * W, fb + (y + r) * W, W * 2);
+	gfx_text(x0 - scroll, y, s, c, 1);
+	for (int r = 0; r < LINE_H + 4; r++) {
+		memcpy(fb + (y + r) * W, save + r * W, x0 * 2);
+		memcpy(fb + (y + r) * W + x1, save + r * W + x1, (W - x1) * 2);
+	}
+}
+#define CAP_Y (BOTTOM_Y - GRID_CAP_H)
+#define CAP_X0 12
+#define CAP_X1 (W - 12)
+/* the caption strip under a grid: a rule, then one line in the menu font */
+static void grid_caption_line(const char *s, int scroll, int ncase)
+{
+	gfx_fill(10, CAP_Y, W - 20, 1, th_rule);
+	if (!s || !*s) return;
+	int oc = gfx_caps; if (ncase) gfx_caps = 0;
+	text_marquee(CAP_X0, CAP_X1, CAP_Y + (GRID_CAP_H - LINE_H) / 2 + 1, s, C_WHITE, scroll);
+	gfx_caps = oc;
+}
+static const char *grid_caption(const struct list_view *v, int i)
+{
+	if (v->caption) { const char *c = v->caption(i); if (c && *c) return c; }
+	return v->label(i);
+}
+/* up to two initials of a name ("Tobu Tobu Girl" -> "TT"), for a tile without a picture */
+static void initials(const char *s, char *out)
+{
+	int n = 0, word = 0;
+	for (const unsigned char *p = (const unsigned char *)s; *p && n < 2; p++) {
+		int al = (*p >= 'A' && *p <= 'Z') || (*p >= 'a' && *p <= 'z') || (*p >= '0' && *p <= '9');
+		if (al && !word) out[n++] = (char)(*p >= 'a' && *p <= 'z' ? *p - 32 : *p);
+		word = al;
+	}
+	out[n] = 0;
+}
+static int grid_y0(void) { return GRID_ROWS >= 4 ? 0 : TITLE_H + (CAP_Y - TITLE_H - GRID_ROWS * GRID_CELL) / 2; }
+
 static void scr_grid(const struct list_view *v)
 {
-	background();
-	scr_status(v->n ? v->label(v->sel) : v->title);
+	if (GRID_ROWS >= 4) { bg_fill(0, 0, W, BOTTOM_Y, 0); bottom_now(); }	/* 4x4: no title bar, the tiles start at the top */
+	else { background(); scr_status(v->title); }
 	if (!v->n) { gfx_text_wrap(16, 120, v->empty ? v->empty : "(empty)", C_GREY, W - 32, 4, 22); return; }
+	int y0 = grid_y0();
 	for (int r = 0; r < GRID_N; r++) {
 		int i = v->top + r;
 		if (i >= v->n) break;
-		int x = 6 + (r % 3) * 78, y = 34 + (r / 3) * 78;
-		if (i == v->sel) rbox(x - 3, y - 3, GRID_TH + 6, GRID_TH + 6, C_ORANGE);
+		int x = (r % GRID_COLS) * GRID_CELL + (GRID_CELL - GRID_TH) / 2, y = y0 + (r / GRID_COLS) * GRID_CELL + (GRID_CELL - GRID_TH) / 2;
+		if (i == v->sel) rrect(x - 2, y - 2, GRID_TH + 4, GRID_TH + 4, 6, C_WHITE, 1);	/* the selection: the menu's pill colour around the tile */
 		struct img ic = v->thumb ? v->thumb(i) : (struct img){ 0, 0, 0 };
-		if (ic.w == GRID_TH) gfx_blit(ic, x, y);
-		else { gfx_fill(x, y, GRID_TH, GRID_TH, RGB(46, 50, 60)); blit_mask(gfx_tex(T_DISC), x + 27, y + 27, C_GREY); }
+		if (ic.w == GRID_TH && ic.h == GRID_TH) { gfx_blit(ic, x, y); continue; }
+		rrect(x, y, GRID_TH, GRID_TH, 4, i == v->sel ? th_paper : th_rule, 1);
+		const char *b = v->badge ? v->badge(i) : 0;
+		if (b && *b) {	/* no picture: the initials and the badge (GB, NES, TXT) */
+			char in[4]; initials(v->label(i), in);
+			gfx_text_center(x + GRID_TH / 2, y + 6, in, C_WHITE, 1);
+			gfx_text_center(x + GRID_TH / 2, y + 30, b, C_GREY, 1);
+		} else snrgy_icon_draw(4, x + (GRID_TH - SNRGY_ICON) / 2, y + (GRID_TH - SNRGY_ICON) / 2, C_GREY);	/* a note: no cover (yet) */
 	}
-	const char *val = v->value ? v->value(v->sel) : 0;
-	if (val && *val) gfx_text_center(W / 2, 264, val, C_GREY, 1);
-	if (v->n > GRID_N) {	/* scrollbar by grid rows */
-		int rows = (v->n + 2) / 3, y0 = 32, hh = 234, th = hh * 3 / rows, ty = y0 + (hh - th) * (v->top / 3) / (rows - 3);
+	if (v->n > GRID_N) {	/* a thin scrollbar by grid rows, in the right margin */
+		int rows = (v->n + GRID_COLS - 1) / GRID_COLS, hh = GRID_ROWS * GRID_CELL - 4, th = hh * GRID_ROWS / rows;
 		if (th < 10) th = 10;
-		gfx_fill(W - 4, y0, 3, hh, RGB(50, 56, 70));
-		gfx_vgrad(W - 4, ty, 3, th, RGB(190, 220, 255), RGB(110, 160, 230));
+		int ty = y0 + 2 + (hh - th) * (v->top / GRID_COLS) / (rows - GRID_ROWS);
+		gfx_fill(W - 2, y0 + 2, 2, hh, th_rule);
+		gfx_fill(W - 2, ty, 2, th, C_WHITE);
 	}
+	grid_caption_line(grid_caption(v, v->sel), v->scroll, v->ncase);
 }
 
 /* a person glyph (head + shoulders), 16x16, in colour c at (x, y): the Artists list icon */
@@ -987,7 +1077,13 @@ void scr_sony_eq(const char *const *names, int n, int sel, int top, int active, 
 
 int scr_list_overflow(const struct list_view *v)
 {
-	if (!v->n || v->big || v->cmp || v->grid || v->ep) return 0;	/* big / compact rows, mosaic, episodes: no marquee */
+	if (v->n && v->grid) {	/* grid view: the caption line under the tiles scrolls */
+		int oc = gfx_caps; if (v->ncase) gfx_caps = 0;
+		int over = gfx_text_w(grid_caption(v, v->sel), 1) - (CAP_X1 - CAP_X0);
+		gfx_caps = oc;
+		return over > 0 ? over : 0;
+	}
+	if (!v->n || v->big || v->cmp || v->ep) return 0;	/* big / compact rows, episodes: no marquee */
 	int oc = gfx_caps; if (v->ncase) gfx_caps = 0;	/* measure in the case the row is actually drawn in */
 	int over = gfx_text_w(v->label(v->sel), 1) - (row_right(v, v->sel) - row_tx(v, 1));
 	gfx_caps = oc;

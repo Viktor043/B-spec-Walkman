@@ -42,11 +42,12 @@ void nowplaying_run(void);
 enum { OPT_MUSIC = 1, OPT_ALBUMS, OPT_AUDIOBOOKS, OPT_BOOKS, OPT_GAMES, OPT_SONGS };
 enum { OA_NP = 1, OA_SHUFFLE, OA_REPEAT, OA_VIEW, OA_SOUND, OA_SPEED, OA_SLEEP, OA_COVERS, OA_VOICE, OA_BOOKSIZE, OA_BOOKLAND, OA_RESTART, OA_CONTROLS, OA_PLAYNEXT, OA_ENQUEUE, OA_SORT };
 /* sort_set: which Sort row to show in a music list's OPTION menu (0 none, 1 songs, 2 albums, 3 artists); sort_mode the current order */
-struct opt_state { int np_music, np, shuffle, repeat, grid, big, speed, sleep, book_size, book_land, sort_set, sort_mode; };
+struct opt_state { int np_music, np, shuffle, repeat, grid, big, speed, sleep, book_size, book_land, sort_set, sort_mode, has_grid; };
 extern int music_sort_ctx;	/* music.c: the sortable list currently open (0 none, 1 songs, 2 albums, 3 artists) */
 int opt_rows(int kind, const struct opt_state *st, char lab[][48], int *act);
 int opt_run(int kind, int sel);
 int opt_music(int i), opt_albums(int i), opt_audiobooks(int i), opt_books(int i), opt_games(int i), opt_songs(int i);
+void music_file_year(const char *path, char *year);	/* music.c: the year tag of an audio file ("" = none) */
 void music_enqueue(int row, int next);	/* music.c: the song on row `row` of the open song list: play next / add to the queue */
 void music_enqueue_sel(int row, int next);	/* music.c: queue every track of the album / artist on row `row` (Albums / Artists list) */
 void voice_quick_menu(void);		/* settings.c: speed, silence trimming, voice boost */
