@@ -57,7 +57,7 @@ static void save(const char *name)
 static const char *tracks[] = { "01 - The Lazy Bee", "02 - Two Cubs of the Forest and Two Cubs of the Town",
 	"03 - The Flamingo Socks", "04 - The Giant Tortoise", "05 - Crossing the River", "06 - The Bald Parrot",
 	"07 - The Caiman War", "08 - The Blind Doe" };
-static const char *music_root[] = { "Shuffle all", "Songs", "Artists", "Albums" };
+static const char *music_root[] = { "Songs", "Artists", "Albums", "Years", "Custom", "Recently added", "Most played", "History" };
 static const char *artists[] = { "The Lanterns", "Paper Satellites", "June Harbor", "Blue Meridian" };
 static const char *songs[] = { "Northern Lights", "Glass Rivers", "Ghost of the Harbor", "Slow Weather", "Paper Moon", "Static Bloom", "Long Way Home" };
 static const char *opts[] = { "Sleep timer: 30 min", "Shuffle: on", "Repeat: all" };
@@ -176,8 +176,16 @@ int main(int argc, char **argv)
 		scr_sony_eq(nm, 7, 5, 1, 5, 2, cus, 3, 0); save("04i_eq_sony_editando");
 	}
 
-	struct list_view v = { "Music", 4, 2, 0, lab, 0, 0, LI_FOLDER, 0, 0, 0, -1 };
+	struct list_view v = { "Music", 8, 2, 0, lab, 0, 0, LI_FOLDER, 0, 0, 0, -1 };
 	cur = music_root; scr_list(&v); save("05_musica");
+	{ static const char *dec[] = { "2020s", "2010s", "2000s", "1990s", "1980s", "1970s", "1960s" };
+	  static const char *decv[] = { "18", "41", "36", "52", "23", "17", "6" };
+	  struct list_view y = { "Years", 7, 3, 0, lab, val, 0, LI_FOLDER, 0, 0, 0, -1 }; cur = dec; curv = decv; scr_list(&y); save("05b_anos"); }
+	{ static const char *q[] = { "Northern Lights", "Glass Rivers", "Ghost of the Harbor", "Slow Weather", "Paper Moon", "Static Bloom", "Long Way Home", "Blue Hour" };
+	  struct list_view qv = { "Queue", 8, 3, 0, lab, 0, mark2, LI_TRACK, 0, 0, 0, -1 }; qv.ncase = 1; cur = q; scr_list(&qv); save("07c_cola");
+	  struct opt_state qs = { 0 }; qs.np = qs.np_music = 1; qs.sort_set = 2; qs.repeat = 1;
+	  struct list_view ov = { "Options", 0, 2, 0, optl_label, 0, 0, LI_NONE, 0, 0, 0, -1 };
+	  ov.n = opt_rows(OPT_ALBUMS, &qs, optl, opta); scr_list(&ov); save("31b_opciones_albumes_orden"); }
 	v.title = "Artists"; v.n = 4; v.sel = 0; cur = artists; scr_list(&v); save("06_artistas");
 	v.title = "Lowlands (Deluxe Edition)"; v.n = 7; v.sel = 2; cur = songs; v.icon = LI_TRACK; scr_list(&v); save("07_canciones");
 	{ static const char *many[] = { "After the Storm", "All the Way Down", "Amber Skies", "Before the Tide", "Blue Hour", "Borrowed Time", "Brand New Morning", "Bright Static", "Broken Compass", "Burning Slow", "Calm Water", "Coming Home" };
