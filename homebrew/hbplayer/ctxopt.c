@@ -23,6 +23,15 @@ int opt_rows(int kind, const struct opt_state *st, char lab[][48], int *act)
 		if (st->np_music) ROW(OA_ENQUEUE, "Add to queue");
 		/* fall through */
 	case OPT_MUSIC: case OPT_ALBUMS:
+		/* Albums / Artists root (sort_set 2/3): queue the whole album or artist, when music is playing */
+		if (kind != OPT_SONGS && st->sort_set && st->np_music) {
+			ROW(OA_PLAYNEXT, "Play next");
+			ROW(OA_ENQUEUE, "Add to queue");
+		}
+		if (st->sort_set) {
+			static const char *const sn[3] = { "A-Z", "Recently added", "Year" };
+			ROW(OA_SORT, "Sort: %s", sn[st->sort_mode % 3]);
+		}
 		ROW(OA_SHUFFLE, "Shuffle: %s", st->shuffle ? "on" : "off");
 		ROW(OA_REPEAT, "Repeat: %s", st->repeat == 1 ? "all" : st->repeat == 2 ? "one" : "off");
 		if (kind == OPT_ALBUMS) ROW(OA_VIEW, "%s", st->grid ? "Show as list" : "Show as grid");
@@ -60,6 +69,8 @@ static void state_now(struct opt_state *st)
 	{ struct eng_info e; eng_info(&e); st->np_music = st->np && e.mode == ENG_MUSIC; }
 	st->shuffle = eng_shuffle; st->repeat = eng_repeat; st->grid = ui_album_grid; st->big = ui_big_rows;
 	st->speed = eng_speed; st->sleep = eng_sleep_left(); st->book_size = ui_book_size; st->book_land = ui_book_land;
+	st->sort_set = music_sort_ctx;
+	st->sort_mode = music_sort_ctx == 1 ? ui_sort_songs : music_sort_ctx == 2 ? ui_sort_albums : music_sort_ctx == 3 ? ui_sort_artists : 0;
 }
 
 /* the options of `kind` for row `sel` of its list; 1 = the list must be set up again (list_run returns -2) */
@@ -86,8 +97,13 @@ int opt_run(int kind, int sel)
 		case OA_BOOKLAND: ui_book_land = !ui_book_land; settings_save(); break;
 		case OA_RESTART: reader_restart(sel); return 1;
 		case OA_CONTROLS: game_controls(sel); break;
-		case OA_PLAYNEXT: music_enqueue(sel, 1); return 0;
-		case OA_ENQUEUE: music_enqueue(sel, 0); return 0;
+		case OA_PLAYNEXT: if (st.sort_set == 2 || st.sort_set == 3) music_enqueue_sel(sel, 1); else music_enqueue(sel, 1); return 0;
+		case OA_ENQUEUE: if (st.sort_set == 2 || st.sort_set == 3) music_enqueue_sel(sel, 0); else music_enqueue(sel, 0); return 0;
+		case OA_SORT:	/* cycle the order of this list; artists have no Year, so only 2 modes */
+			if (st.sort_set == 1) ui_sort_songs = (ui_sort_songs + 1) % 3;
+			else if (st.sort_set == 2) ui_sort_albums = (ui_sort_albums + 1) % 3;
+			else if (st.sort_set == 3) ui_sort_artists = (ui_sort_artists + 1) % 2;
+			settings_save(); return 1;
 		}
 	}
 }

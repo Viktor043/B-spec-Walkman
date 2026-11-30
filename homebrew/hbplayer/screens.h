@@ -30,7 +30,7 @@ struct ui_status { int batt, charging, bt, hold, playing; const char *np_title, 
 	int rd_on, rd_pct; const char *rd_l1, *rd_l2, *rd_left; };	/* reading (reader.c): the strip shows the book */
 extern struct ui_status ui_st;
 
-enum { LI_NONE, LI_FOLDER, LI_TRACK, LI_GAME, LI_BT, LI_SETTING };
+enum { LI_NONE, LI_FOLDER, LI_TRACK, LI_GAME, LI_BT, LI_SETTING, LI_ARTIST };
 
 void scr_letter(const char *s);
 struct list_view {
@@ -52,6 +52,8 @@ struct list_view {
 	int (*progress)(int);		/* ep rows: % heard of an episode started, -1 = none */
 	int (*playable)(int);		/* rows are songs / chapters / episodes: PLAY on one starts it (list_run returns it, like RIGHT);
 					 * returning 2 = that row is the one loaded: PLAY plays / pauses it (held 3 s: stops) */
+	int cmp;			/* compact cover rows: a small cover + one line (no song counter), more albums per screen */
+	int ncase;			/* draw the row labels (and value) in their own case: content, not the UI's upper case */
 };
 #define LIST_ROWS (ui_theme ? 8 : 9)
 #define LIST_Y0 32		/* y of the first row */
@@ -59,19 +61,23 @@ struct list_view {
 #define BIG_ROWS (ui_theme ? 3 : 4)
 #define BIG_ROW_H 64
 #define BIG_THUMB 60
+#define CMP_ROWS 5		/* compact cover rows visible at once (the album list) */
+#define CMP_ROW_H 46
+#define CMP_THUMB 40
 #define GRID_TH 72		/* mosaic cover size, 3 per row, 3 rows */
 #define GRID_N 9
 #define EP_ROWS (ui_theme ? 4 : 5)
 #define EP_ROW_H 51
 #define EP_THUMB 46
-static inline int lv_rows(const struct list_view *v) { return v->grid ? GRID_N : v->ep ? EP_ROWS : v->big ? BIG_ROWS : LIST_ROWS; }
-static inline int lv_rowh(const struct list_view *v) { return v->ep ? EP_ROW_H : v->big ? BIG_ROW_H : LIST_ROW_H; }
+static inline int lv_rows(const struct list_view *v) { return v->grid ? GRID_N : v->ep ? EP_ROWS : v->cmp ? CMP_ROWS : v->big ? BIG_ROWS : LIST_ROWS; }
+static inline int lv_rowh(const struct list_view *v) { return v->ep ? EP_ROW_H : v->cmp ? CMP_ROW_H : v->big ? BIG_ROW_H : LIST_ROW_H; }
 extern int ui_big_rows;		/* setting: lists with covers use big rows */
 #define WALL_COUNT 6
 extern int ui_wall;
 extern const char *const wall_names[WALL_COUNT];
 void scr_wall_changed(void);
 extern int ui_album_grid;	/* setting: album lists as a mosaic of covers (OPTION in the album list) */
+extern int ui_sort_songs, ui_sort_albums, ui_sort_artists;	/* Sort row: 0 A-Z, 1 recently added, 2 year */
 extern int ui_pod_new;		/* home: episodes found by the last search and still to download (badge on Podcasts) */
 
 #define PLAYER_ART 112		/* cover size (px) the player screen shows */

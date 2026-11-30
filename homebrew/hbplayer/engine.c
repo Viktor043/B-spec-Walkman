@@ -328,6 +328,36 @@ void eng_play_at(int i)
 	settings_save();
 	open_file(1);
 }
+/* queue editing (the Queue screen): positions are play order, like eng_queue_title / eng_play_at.
+ * q[] is the track store (insertion order) and order[] the play order; removing compacts both and keeps qi on
+ * the track that is playing. The string arenas are freed as a whole by the next eng_play2, so we never free here. */
+int eng_queue_remove(int p)	/* drop up-next (or already-played) position p; never the current one */
+{
+	if (!active || p < 0 || p >= nq || p == qi) return 0;
+	int g = order[p];
+	memmove(order + p, order + p + 1, sizeof *order * (nq - p - 1));
+	nq--;
+	memmove(q + g, q + g + 1, sizeof *q * (nq - g));	/* close the gap in q[] */
+	for (int i = 0; i < nq; i++) if (order[i] > g) order[i]--;	/* indices above g shift down */
+	if (p < qi) qi--;
+	changed = 1; settings_save();
+	return 1;
+}
+int eng_queue_move(int p, int dir)	/* swap play position p with p+dir (-1 up, +1 down) */
+{
+	int to = p + dir;
+	if (!active || p < 0 || p >= nq || to < 0 || to >= nq) return 0;
+	int t = order[p]; order[p] = order[to]; order[to] = t;
+	if (qi == p) qi = to; else if (qi == to) qi = p;	/* keep qi on the playing track */
+	changed = 1; settings_save();
+	return 1;
+}
+void eng_queue_clear(void)	/* keep only the track playing now */
+{
+	if (!active || nq <= 1) return;
+	q[0] = q[order[qi]]; order[0] = 0; nq = 1; qi = 0;
+	changed = 1; settings_save();
+}
 void eng_prev(void) { if (active) advance(-1, 1); }
 
 /* absolute seek (chapters) */

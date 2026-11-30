@@ -357,7 +357,7 @@ int music_build_cache(void)
 int music_album_covers(int *decoded, int *inherited)
 {
 	static uint16_t px[PLAYER_ART * PLAYER_ART];
-	static const int sizes[] = { GRID_TH, BIG_THUMB, 28, PLAYER_ART };
+	static const int sizes[] = { GRID_TH, BIG_THUMB, CMP_THUMB, 28, PLAYER_ART };
 	int n = 0;
 	*decoded = 0;
 	*inherited = lib ? nlib : 0;
@@ -388,6 +388,15 @@ int music_album_covers(int *decoded, int *inherited)
 static int sel_idx[MAXT], nsel;	/* the songs shown in the current song list (indexes into lib) */
 static char names[MAXT][64];
 static int nnames;
+
+/* ---------- sort: Songs / Albums / Artists by A-Z, recently added, or year of release ----------
+ * The order is chosen from the list's OPTION menu (ctxopt.c: the "Sort: ..." row). music_sort_ctx tells that menu
+ * which list is open (1 songs, 2 albums, 3 artists); changing the order reloads the list (list_run returns -2). */
+enum { SORT_AZ, SORT_ADDED, SORT_YEAR };
+int music_sort_ctx;	/* the sortable list currently open (read by ctxopt.c) */
+static long song_added(const char *p) { const struct hist *h = hist_get(p); return h ? h->added : 0; }
+static int year_rank(const char *y) { return y[0] ? atoi(y) : -1; }	/* -1 = unknown, sorts last */
+
 static const char *song_label(int i) { return lib[sel_idx[i]].title; }
 static const char *name_label(int i) { return names[i]; }
 
@@ -423,7 +432,7 @@ static int thumbs_pending(void)
 static void thumbs_setup(void)
 {
 	free(thumbs); free(thumb_state);
-	tpx = ui_album_grid ? GRID_TH : ui_big_rows ? BIG_THUMB : 28;
+	tpx = ui_album_grid ? GRID_TH : CMP_THUMB;	/* compact album list: 40 px covers */
 	thumbs = calloc((size_t)nnames * tpx * tpx, 2); thumb_state = calloc(nnames, 1);
 	thumbs_t0 = now(); thumbs_logged = 0; thumbs_n = 0;
 }
@@ -482,6 +491,33 @@ void music_enqueue(int row, int next)
 	eng_note(r < 0 ? "The queue is full" : next ? "Plays next" : "Added to the queue");
 }
 
+/* queue a whole album (top Albums list) or artist (Artists list) from its OPTION menu: music_sort_ctx says which,
+ * names[row] is the album / artist name. Nothing playing -> start it; otherwise enqueue every track (play-next
+ * reversed so the album keeps its order right after the current song). */
+void music_enqueue_sel(int row, int next)
+{
+	if (row < 0 || row >= nnames) return;
+	static int idx[MAXT]; int cnt = 0;
+	int by_artist = music_sort_ctx == 3;
+	for (int i = 0; i < nlib && cnt < MAXT; i++)
+		if (!strcasecmp(by_artist ? lib[i].artist : lib[i].album, names[row])) idx[cnt++] = i;
+	if (!cnt) { eng_note("Nothing to queue"); return; }
+	if (!eng_active()) {	/* nothing playing: just play it */
+		nsel = 0;
+		for (int i = 0; i < cnt; i++) sel_idx[nsel++] = idx[i];
+		play_songs(0, by_artist ? "Artist" : "Album");
+		return;
+	}
+	int ok = 0;
+	for (int j = 0; j < cnt; j++) {
+		int li = idx[next ? cnt - 1 - j : j];
+		struct track t; song_track(li, &t);
+		if (eng_enqueue(&t, next) == 1) ok++;
+	}
+	if (ok) eng_note(next ? "Plays next" : "Added to the queue");
+	else { beep(BEEP_ONE); eng_note("The queue is full"); }
+}
+
 /* a song list opens on the song playing, else on the one of the list heard last (an album resumes where you were) */
 static int song_start_row(void)
 {
@@ -499,9 +535,11 @@ static int song_start_row(void)
 /* the songs in sel_idx[]; empty = the text when there are none; artist = the artist on the right (mixed lists) */
 static void song_list2(const char *title, const char *empty, int artist)
 {
+	music_sort_ctx = 0;	/* a plain song list (album tracks, smart lists) is not re-sortable */
 	struct list_view v = { title, nsel, 0, 0, song_label, artist ? song_artist : 0, 0, LI_TRACK, empty, 0 };
 	v.option = opt_songs;
 	v.playable = song_playable;
+	v.ncase = 1;		/* song titles (and the artist on the right) in their own case */
 	list_title = title;
 	for (;;) {
 		int s = list_run(&v);
@@ -512,9 +550,11 @@ static void song_list2(const char *title, const char *empty, int artist)
 
 static void song_list(const char *title)
 {
+	music_sort_ctx = 0;	/* a plain song list (album tracks) is not re-sortable */
 	struct list_view v = { title, nsel, 0, 0, song_label, 0, 0, LI_TRACK, "No songs", 0 };
 	v.option = opt_songs;
 	v.playable = song_playable;
+	v.ncase = 1;		/* song titles in their own case */
 	list_title = title;
 	v.sel = song_start_row();
 	for (;;) {
@@ -551,8 +591,10 @@ static void album_view(struct list_view *v)
 {
 	thumbs_setup();
 	v->grid = ui_album_grid;
-	v->big = !ui_album_grid && ui_big_rows;
-	v->value = v->grid || v->big ? count_value : 0;
+	v->cmp = !ui_album_grid;	/* compact cover rows: ~5 albums, a small cover, the name only (no song counter) */
+	v->big = 0;
+	v->value = v->grid ? count_value : 0;	/* the counter stays under the mosaic, not on the list rows */
+	v->ncase = 1;		/* album names in their own case */
 	v->option = opt_albums;	/* playback order, sound, list / mosaic (ctxopt.c) */
 	v->top = v->grid ? v->sel - v->sel % 3 : v->sel;
 }
@@ -590,20 +632,88 @@ static void all_albums(void)
 
 /* the album list is built once per visit (names, first songs, thumbnails): coming back from an album is instant
  * and keeps the selection and the covers already decoded */
+/* ---------- sort routines (used by the Sort row of Songs / Albums / Artists) ---------- */
+static int scmp_mode;
+static int cmp_song_sort(const void *a, const void *b)
+{
+	const struct song *x = &lib[*(const int *)a], *y = &lib[*(const int *)b];
+	if (scmp_mode == SORT_ADDED) { long d = song_added(y->path) - song_added(x->path); if (d) return d > 0 ? 1 : -1; }
+	else if (scmp_mode == SORT_YEAR) {
+		int rx = year_rank(x->year), ry = year_rank(y->year);
+		if ((rx < 0) != (ry < 0)) return rx < 0 ? 1 : -1;	/* unknown year last */
+		if (rx != ry) return ry - rx;				/* newest first */
+	}
+	int r = strcasecmp(x->title, y->title);
+	return r ? r : strcasecmp(x->artist, y->artist);
+}
+static void sort_songs(int mode) { scmp_mode = mode; qsort(sel_idx, nsel, sizeof *sel_idx, cmp_song_sort); }
+
+static int ncmp_mode;	/* re-order the parallel names[] / thumb_songidx[] / name_count[] arrays */
+static int cmp_name_sort(const void *a, const void *b)
+{
+	int ia = *(const int *)a, ib = *(const int *)b;
+	if (ncmp_mode == SORT_ADDED) { long d = song_added(lib[thumb_songidx[ia]].path) - song_added(lib[thumb_songidx[ib]].path); if (d) return d > 0 ? 1 : -1; }
+	else if (ncmp_mode == SORT_YEAR) {
+		int rx = year_rank(lib[thumb_songidx[ia]].year), ry = year_rank(lib[thumb_songidx[ib]].year);
+		if ((rx < 0) != (ry < 0)) return rx < 0 ? 1 : -1;
+		if (rx != ry) return ry - rx;
+	}
+	return strcasecmp(names[ia], names[ib]);
+}
+static void sort_names(int mode, int by_artist)
+{
+	static int perm[MAXT], ts[MAXT], nc[MAXT];
+	for (int k = 0; k < nnames; k++) perm[k] = k;
+	ncmp_mode = mode; qsort(perm, nnames, sizeof *perm, cmp_name_sort);
+	for (int k = 0; k < nnames; k++) { ts[k] = thumb_songidx[perm[k]]; nc[k] = name_count[perm[k]]; }
+	for (int k = 0; k < nnames; k++) {
+		thumb_songidx[k] = ts[k]; name_count[k] = nc[k];
+		snprintf(names[k], sizeof names[0], "%s", by_artist ? lib[ts[k]].artist : lib[ts[k]].album);
+	}
+}
+
+/* an album list for names[] already filled (a decade, custom): not re-sortable, no artist filter */
+static void album_browse(const char *title)
+{
+	struct list_view v = { title, nnames, 0, 0, name_label, 0, 0, LI_NONE, "Empty", 0, album_thumb, -1 };
+	music_sort_ctx = 0;
+	album_view(&v);
+	for (;;) {
+		v.n = nnames;
+		list_idle_hook = thumbs_pending;
+		int s = list_run(&v);
+		list_idle_hook = 0;
+		if (s == -2) { album_view(&v); continue; }
+		if (s < 0) { thumbs_free(); return; }
+		char album[64]; snprintf(album, sizeof album, "%s", names[s]);
+		album_songs(0, album);
+	}
+}
+
+static void albums_fill(const char *artist)
+{
+	if (artist) uniq(artist); else all_albums();
+	/* all_albums() leaves the albums in library (artist) order, so A-Z must sort by name too, not only the other modes */
+	if (!artist) sort_names(ui_sort_albums, 0);
+}
+
 static void albums_of(const char *artist)
 {
 	char keep[64];
 	snprintf(keep, sizeof keep, "%s", artist ? artist : "");
-	if (artist) uniq(keep);
-	else all_albums();
+	int top = !artist;	/* only the top-level Albums list offers Sort in its OPTION menu */
+	albums_fill(artist ? keep : 0);
 	struct list_view v = { artist ? keep : "Albums", nnames, 0, 0, name_label, 0, 0, LI_NONE, "Empty", 0, album_thumb, -1 };
 	album_view(&v);
 	for (;;) {
+		music_sort_ctx = top ? 2 : 0;
+		v.n = nnames;
 		list_idle_hook = thumbs_pending;
 		int s = list_run(&v);
 		list_idle_hook = 0;
-		if (s == -2) { album_view(&v); continue; }	/* switched list <-> mosaic */
-		if (s < 0) { thumbs_free(); return; }
+		/* OPTION returned -2: the view (list/mosaic) or the sort order changed, so rebuild and redraw */
+		if (s == -2) { albums_fill(artist ? keep : 0); album_view(&v); continue; }
+		if (s < 0) { thumbs_free(); music_sort_ctx = 0; return; }
 		char album[64]; snprintf(album, sizeof album, "%s", names[s]);
 		album_songs(artist ? keep : 0, album);
 	}
@@ -612,18 +722,147 @@ static void albums_of(const char *artist)
 static void artists(void)
 {
 	uniq(0);
-	struct list_view v = { "Artists", nnames, 0, 0, name_label, 0, 0, LI_FOLDER, "Empty", 0 };
+	sort_names(ui_sort_artists, 1);	/* A-Z (library artist order) or recently added */
+	struct list_view v = { "Artists", nnames, 0, 0, name_label, 0, 0, LI_ARTIST, "Empty", 0 };
 	v.option = opt_music;
+	v.ncase = 1;		/* artist names in their own case */
 	for (;;) {
+		music_sort_ctx = 3;
+		v.n = nnames;
 		int s = list_run(&v);
-		if (s < 0) return;
+		if (s == -2) { uniq(0); sort_names(ui_sort_artists, 1); continue; }	/* sort order changed */
+		if (s < 0) { music_sort_ctx = 0; return; }
 		char a[64]; snprintf(a, sizeof a, "%s", names[s]);
 		albums_of(a);
-		uniq(0);	/* albums_of used names[]: the artists again (one pass); v keeps the selection */
+		uniq(0);	/* albums_of used names[]: rebuild the artists and re-sort */
+		sort_names(ui_sort_artists, 1);
 	}
 }
 
-static const char *root_items[] = { "Shuffle all", "Songs", "Artists", "Albums", "Recently added", "Most played", "Recently played", "Not heard lately" };
+/* ---------- Years: albums grouped into decades by release year ---------- */
+static int decade_lo[16], decade_count[16], decade_n;
+static char decade_lbl[16][16];
+static const char *decade_label(int i) { return decade_lbl[i]; }
+static const char *decade_value(int i) { static char b[16]; snprintf(b, sizeof b, "%d", decade_count[i]); return b; }
+static void years_decade(int lo)
+{
+	all_albums();
+	int w = 0;
+	for (int k = 0; k < nnames; k++) {
+		int y = year_rank(lib[thumb_songidx[k]].year);
+		if (y >= lo && y < lo + 10) {
+			if (w != k) { thumb_songidx[w] = thumb_songidx[k]; name_count[w] = name_count[k]; snprintf(names[w], sizeof names[0], "%s", names[k]); }
+			w++;
+		}
+	}
+	nnames = w;
+	char t[16]; snprintf(t, sizeof t, "%ds", lo);
+	album_browse(t);
+}
+static void years_menu(void)
+{
+	all_albums();
+	decade_n = 0;
+	for (int k = 0; k < nnames; k++) {
+		int y = year_rank(lib[thumb_songidx[k]].year); if (y < 0) continue;
+		int lo = y / 10 * 10, idx = -1;
+		for (int j = 0; j < decade_n; j++) if (decade_lo[j] == lo) { idx = j; break; }
+		if (idx < 0 && decade_n < 16) { idx = decade_n; decade_lo[decade_n] = lo; decade_count[decade_n] = 0; decade_n++; }
+		if (idx >= 0) decade_count[idx]++;
+	}
+	for (int i = 0; i < decade_n; i++) for (int j = i + 1; j < decade_n; j++)	/* newest decade first */
+		if (decade_lo[j] > decade_lo[i]) { int t = decade_lo[i]; decade_lo[i] = decade_lo[j]; decade_lo[j] = t; t = decade_count[i]; decade_count[i] = decade_count[j]; decade_count[j] = t; }
+	for (int i = 0; i < decade_n; i++) snprintf(decade_lbl[i], sizeof decade_lbl[0], "%ds", decade_lo[i]);
+	if (!decade_n) { message("Years", "No release years in your music tags.", ""); msg_wait(2); return; }
+	struct list_view v = { "Years", decade_n, 0, 0, decade_label, decade_value, 0, LI_FOLDER, "No years", 0 };
+	music_sort_ctx = 0;
+	v.ncase = 1;		/* "2020s" keeps its lower-case s */
+	for (;;) {
+		int s = list_run(&v);
+		if (s < 0) return;
+		v.sel = s;
+		years_decade(decade_lo[s]);
+	}
+}
+
+/* ---------- Custom: the order the desktop app writes to Music/.custom-order ----------
+ * One entry per line (blank lines and #comments ignored):
+ *     song   <path relative to Music/>      a track; opens the custom list and plays from here
+ *     album  <album name>                   opens that album
+ *     artist <artist name>                  opens that artist
+ * (folders will join these when the desktop app lands.) */
+static int lib_find(const char *path) { for (int i = 0; i < nlib; i++) if (!strcmp(lib[i].path, path)) return i; return -1; }
+static char cust_disp[256][64], cust_act[256][128], cust_type[256];
+static int ncust;
+static const char *cust_label(int i) { return cust_disp[i]; }
+static void custom_menu(void)
+{
+	ncust = 0;
+	FILE *f = fopen("/contents/Music/.custom-order", "r");
+	if (f) {
+		char line[256];
+		while (fgets(line, sizeof line, f) && ncust < 256) {
+			line[strcspn(line, "\r\n")] = 0;
+			char *p = line; while (*p == ' ' || *p == '\t') p++;
+			if (!*p || *p == '#') continue;
+			char type[12]; int off = 0;
+			if (sscanf(p, "%11s %n", type, &off) < 1 || !p[off]) continue;
+			const char *val = p + off;
+			if (!strcmp(type, "song")) {
+				cust_type[ncust] = 's';
+				snprintf(cust_act[ncust], sizeof cust_act[0], "/contents/Music/%s", val);
+				const char *b = strrchr(val, '/'); b = b ? b + 1 : val;
+				snprintf(cust_disp[ncust], sizeof cust_disp[0], "%s", b);
+				char *dot = strrchr(cust_disp[ncust], '.'); if (dot) *dot = 0;
+			} else if (!strcmp(type, "album") || !strcmp(type, "artist")) {
+				cust_type[ncust] = !strcmp(type, "album") ? 'a' : 'r';
+				snprintf(cust_act[ncust], sizeof cust_act[0], "%s", val);
+				snprintf(cust_disp[ncust], sizeof cust_disp[0], "%s", val);
+			} else continue;
+			ncust++;
+		}
+		fclose(f);
+	}
+	struct list_view v = { "Custom", ncust, 0, 0, cust_label, 0, 0, LI_NONE, "Arrange albums, songs and folders in the desktop app; they appear here in your order.", 0 };
+	music_sort_ctx = 0;
+	v.ncase = 1;
+	for (;;) {
+		int s = list_run(&v);
+		if (s < 0) return;
+		v.sel = s;
+		if (cust_type[s] == 's') {
+			nsel = 0; int start = 0;
+			for (int i = 0; i < ncust; i++) if (cust_type[i] == 's') { int li = lib_find(cust_act[i]); if (i == s) start = nsel; if (li >= 0) sel_idx[nsel++] = li; }
+			if (nsel) play_songs(start < nsel ? start : 0, "Custom");
+			else { eng_note("Song not found"); }
+		} else if (cust_type[s] == 'a') album_songs(0, cust_act[s]);
+		else albums_of(cust_act[s]);
+	}
+}
+
+static void songs_root(void)
+{
+	nsel = 0;
+	for (int i = 0; i < nlib; i++) sel_idx[nsel++] = i;
+	sort_songs(ui_sort_songs);
+	struct list_view v = { "Songs", nsel, 0, 0, song_label, 0, 0, LI_TRACK, "No songs", 0 };
+	v.option = opt_songs;
+	v.playable = song_playable;
+	v.ncase = 1;
+	list_title = "Songs";
+	v.sel = song_start_row();
+	for (;;) {
+		music_sort_ctx = 1;
+		v.n = nsel;
+		int s = list_run(&v);
+		if (s == -2) { sort_songs(ui_sort_songs); v.sel = song_start_row(); continue; }	/* sort order changed */
+		if (s < 0) break;
+		play_songs(s, "Songs");
+	}
+	music_sort_ctx = 0;
+}
+
+static const char *root_items[] = { "Songs", "Artists", "Albums", "Years", "Custom", "Recently added", "Most played", "History" };
 static const char *root_label(int i) { return root_items[i]; }
 
 /* play history (hist.c): told once per run which songs exist, so new ones get their date */
@@ -662,12 +901,11 @@ void music_menu(void)
 		if (s < 0) return;
 		v.sel = s;
 		nsel = 0;
-		if (s >= 4) { static const int k[4] = { HL_ADDED, HL_MOST, HL_RECENT, HL_FORGOTTEN }; smart_list(k[s - 4], root_items[s]); continue; }
-		if (s == 0 || s == 1) {
-			for (int i = 0; i < nlib; i++) sel_idx[nsel++] = i;
-			if (s == 0) play_songs2(rand() % (nsel ? nsel : 1), "Shuffle", 1);
-			else song_list("Songs");
-		} else if (s == 2) artists();
-		else albums_of(0);
+		if (s >= 5) { static const int k[3] = { HL_ADDED, HL_MOST, HL_RECENT }; smart_list(k[s - 5], root_items[s]); continue; }
+		if (s == 0) songs_root();
+		else if (s == 1) artists();
+		else if (s == 2) albums_of(0);
+		else if (s == 3) years_menu();
+		else custom_menu();
 	}
 }

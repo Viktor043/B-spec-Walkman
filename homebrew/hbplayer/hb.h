@@ -40,12 +40,15 @@ void flip(void);			/* gfx_flip, or the pending slide transition */
 void nowplaying_run(void);
 /* ctxopt.c: OPTION inside a menu (what fits that menu) */
 enum { OPT_MUSIC = 1, OPT_ALBUMS, OPT_AUDIOBOOKS, OPT_BOOKS, OPT_GAMES, OPT_SONGS };
-enum { OA_NP = 1, OA_SHUFFLE, OA_REPEAT, OA_VIEW, OA_SOUND, OA_SPEED, OA_SLEEP, OA_COVERS, OA_VOICE, OA_BOOKSIZE, OA_BOOKLAND, OA_RESTART, OA_CONTROLS, OA_PLAYNEXT, OA_ENQUEUE };
-struct opt_state { int np_music, np, shuffle, repeat, grid, big, speed, sleep, book_size, book_land; };
+enum { OA_NP = 1, OA_SHUFFLE, OA_REPEAT, OA_VIEW, OA_SOUND, OA_SPEED, OA_SLEEP, OA_COVERS, OA_VOICE, OA_BOOKSIZE, OA_BOOKLAND, OA_RESTART, OA_CONTROLS, OA_PLAYNEXT, OA_ENQUEUE, OA_SORT };
+/* sort_set: which Sort row to show in a music list's OPTION menu (0 none, 1 songs, 2 albums, 3 artists); sort_mode the current order */
+struct opt_state { int np_music, np, shuffle, repeat, grid, big, speed, sleep, book_size, book_land, sort_set, sort_mode; };
+extern int music_sort_ctx;	/* music.c: the sortable list currently open (0 none, 1 songs, 2 albums, 3 artists) */
 int opt_rows(int kind, const struct opt_state *st, char lab[][48], int *act);
 int opt_run(int kind, int sel);
 int opt_music(int i), opt_albums(int i), opt_audiobooks(int i), opt_books(int i), opt_games(int i), opt_songs(int i);
 void music_enqueue(int row, int next);	/* music.c: the song on row `row` of the open song list: play next / add to the queue */
+void music_enqueue_sel(int row, int next);	/* music.c: queue every track of the album / artist on row `row` (Albums / Artists list) */
 void voice_quick_menu(void);		/* settings.c: speed, silence trimming, voice boost */
 void reader_restart(int i);		/* reader.c: forget where book i of the list was */
 void game_controls(int i);
@@ -121,6 +124,9 @@ extern int ui_fullscreen, ui_keep_awake;
 int volume_key(int k);			/* VOL+ / VOL- from any screen (hbplayer.c) */	/* a landscape page owns the whole screen (no strip refresh, no popups); never dark */
 const char *eng_queue_title(int i);	/* queue position i (play order) */
 void eng_play_at(int i);		/* jump to queue position i */
+int eng_queue_remove(int i);		/* remove play position i (not the current); 1 ok */
+int eng_queue_move(int i, int dir);	/* swap position i with i+dir (-1 up / +1 down); 1 ok */
+void eng_queue_clear(void);		/* drop everything but the track playing now */
 void eng_prev(void);
 void eng_seek(int secs);
 void eng_seek_to(double sec);

@@ -445,7 +445,7 @@ int cover_load(const char *path, uint16_t *dst, int size)
 	/* decoded once at the player's size, and every smaller size the lists use is made from that image: an album
 	 * used to be decoded again for the list, the mosaic and the player (1.2 s each for a big FLAC cover). Music:
 	 * album list, mosaic, big rows; podcasts and books: the show screen, folder rows, episode rows, downloads */
-	static const int music_sizes[] = { PLAYER_ART, GRID_TH, BIG_THUMB, 28, 0 };
+	static const int music_sizes[] = { PLAYER_ART, GRID_TH, BIG_THUMB, CMP_THUMB, 28, 0 };
 	static const int other_sizes[] = { PLAYER_ART, POD_ART, BIG_THUMB, EP_THUMB, 40, 28, 0 };
 	const int *sizes = !strncmp(path, "/contents/Music/", 16) ? music_sizes : other_sizes;
 	static uint16_t small[PLAYER_ART * PLAYER_ART];

@@ -161,7 +161,7 @@ static void episodes(const char *feed_url, const char *show, int fidx, const str
 	ep_cover = cover.w ? gfx_scaled(cover, EP_THUMB, EP_THUMB, thumb) : (struct img){ 0, 0, 0 };
 	ep_fidx = fidx;
 	if (fidx >= 0) pod_feed_path(fidx, ep_dir, sizeof ep_dir); else ep_dir[0] = 0;
-	struct list_view v = { .title = show, .n = nep, .label = ep_label, .value = ep_value, .state = ep_state, .thumb = ep_thumb, .ep = 1, .bar_y = -1 };
+	struct list_view v = { .title = show, .n = nep, .label = ep_label, .value = ep_value, .state = ep_state, .thumb = ep_thumb, .ep = 1, .bar_y = -1, .ncase = 1 };
 	for (;;) {
 		int s = list_run(&v);
 		if (s < 0) return;
@@ -281,7 +281,7 @@ void pod_add(void)
 		if (n == 0) { message("Find a podcast", "No podcasts found for", term); msg_wait(3); continue; }
 		memset(res_ts, 0, sizeof res_ts);
 		char title[96]; snprintf(title, sizeof title, "\"%s\"", term);
-		struct list_view v = { .title = title, .n = nres, .label = res_label, .value = res_value, .state = res_state, .thumb = res_thumb, .ep = 1, .bar_y = -1 };
+		struct list_view v = { .title = title, .n = nres, .label = res_label, .value = res_value, .state = res_state, .thumb = res_thumb, .ep = 1, .bar_y = -1, .ncase = 1 };
 		int done = 0;
 		while (!done) {
 			list_idle_hook = res_pending;

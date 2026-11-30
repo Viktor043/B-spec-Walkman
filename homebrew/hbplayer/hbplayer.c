@@ -36,6 +36,7 @@ double exp(double); double cos(double);	/* (math.h would clash with our log file
 int ui_brightness = 80, ui_dim_secs = 30;
 int ui_big_rows;	/* Settings > Display > Big rows with covers */
 int ui_album_grid;	/* album lists as a mosaic (OPTION in the album list) */
+int ui_sort_songs, ui_sort_albums, ui_sort_artists;	/* Sort row: 0 A-Z, 1 recently added, 2 year (songs/albums only) */
 int ui_beep;		/* Settings > Pitido */
 
 /* Sony's key beep: the codec's beep generator (/dev/sound/beep, icx1087_beep.h) with the patterns Sony's own
@@ -912,6 +913,9 @@ static void pos_load(void)
 		if (!strncmp(line, "volmax ", 7)) { vol_boost = atoi(line + 7); if (vol_boost < 0 || vol_boost > 3) vol_boost = 0; continue; }
 		if (!strncmp(line, "wall ", 5)) { ui_wall = atoi(line + 5); if (ui_wall < 0 || ui_wall >= WALL_COUNT) ui_wall = 0; continue; }
 		if (!strncmp(line, "grid ", 5)) { ui_album_grid = atoi(line + 5) == 1; continue; }
+		if (!strncmp(line, "sort ", 5)) { sscanf(line + 5, "%d %d %d", &ui_sort_songs, &ui_sort_albums, &ui_sort_artists);
+			if (ui_sort_songs < 0 || ui_sort_songs > 2) ui_sort_songs = 0; if (ui_sort_albums < 0 || ui_sort_albums > 2) ui_sort_albums = 0;
+			if (ui_sort_artists < 0 || ui_sort_artists > 1) ui_sort_artists = 0; continue; }
 		if (!strncmp(line, "beep ", 5)) { ui_beep = atoi(line + 5) == 1; continue; }
 		if (!strncmp(line, "focus ", 6)) { focus_load(line + 6); continue; }
 		if (!strncmp(line, "lang ", 5)) { ui_lang_set(atoi(line + 5) == 1); continue; }
@@ -943,6 +947,7 @@ void pos_save(void)
 	{ char fo[32]; focus_save(fo, sizeof fo); fprintf(f, "rows %d\ngrid %d\nbeep %d\npodc %s\nlang %d\nfocus %s\n", ui_big_rows, ui_album_grid, ui_beep, pod_country, ui_lang, fo); }
 	fprintf(f, "wall %d\ntheme %d\naod %d %d\ncalm %d\nbook %d %d\nvolmax %d\n", ui_wall, ui_theme, ui_aod, ui_aod_level, ui_strip_calm, ui_book_size, ui_book_land, vol_boost);
 	fprintf(f, "led %d\n", ui_led);
+	fprintf(f, "sort %d %d %d\n", ui_sort_songs, ui_sort_albums, ui_sort_artists);
 	if (lastfile[0]) fprintf(f, "last %s\n", lastfile);
 	for (int i = 0; i < npos; i++) fprintf(f, "%ld %d %s\n", poss[i].bytes, poss[i].sec, poss[i].path);
 	int bad = ferror(f);
@@ -1058,9 +1063,57 @@ static int list_dir(const char *root, int dirs, const char *ext, int desc)
 
 /* ---------- now playing ---------- */
 
-static char opt_items[6][40];
+static char opt_items[7][40];
 static const char *opt_label(int i) { return opt_items[i]; }
 static const char *repeat_names[] = { "off", "all", "one" };
+
+/* ---------- Queue (Now playing > OPTION > Queue): the up-next list, jump / remove / reorder / clear ---------- */
+static int q_cur;	/* the play position of the track playing now (for the marker) */
+static const char *q_label(int i) { return eng_queue_title(i); }
+static int q_mark(int i) { return i == q_cur; }
+static const char *qopt_items[4];
+static const char *qopt_label(int i) { return qopt_items[i]; }
+static int queue_opt(int row)	/* OPTION on a queue row: a small menu; 1 reloads the list */
+{
+	struct eng_info e; eng_info(&e);
+	int up = row > e.idx;	/* only up-next rows can be removed or moved; the current one cannot */
+	int n = 0, act[4];
+	if (up) { qopt_items[n] = "Remove from queue"; act[n++] = 0; }
+	if (up && row > e.idx + 1) { qopt_items[n] = "Move up"; act[n++] = 1; }
+	if (up && row < e.n - 1) { qopt_items[n] = "Move down"; act[n++] = 2; }
+	if (e.n > 1) { qopt_items[n] = "Clear up next"; act[n++] = 3; }
+	if (!n) return 0;
+	struct list_view v = { "Queue", n, 0, 0, qopt_label, 0, 0, LI_NONE, 0, 0 };
+	int s = list_run(&v);
+	if (s < 0) return 0;
+	switch (act[s]) {
+	case 0: return eng_queue_remove(row);
+	case 1: return eng_queue_move(row, -1);
+	case 2: return eng_queue_move(row, +1);
+	case 3: eng_queue_clear(); return 1;
+	}
+	return 0;
+}
+static void queue_screen(void)
+{
+	struct eng_info e; eng_info(&e);
+	if (!eng_active()) return;
+	struct list_view v = { "Queue", e.n, 0, 0, q_label, 0, q_mark, LI_TRACK, "The queue is empty", 0 };
+	v.ncase = 1;
+	v.option = queue_opt;
+	v.sel = e.idx + 1 < e.n ? e.idx + 1 : e.idx;	/* open on the first up-next track */
+	for (;;) {
+		eng_info(&e);
+		if (!eng_active()) return;
+		q_cur = e.idx; v.n = e.n;
+		if (v.sel >= v.n) v.sel = v.n ? v.n - 1 : 0;
+		int s = list_run(&v);
+		if (s == -2) continue;		/* the queue was edited: redraw it */
+		if (s < 0) return;
+		if (s != e.idx) { beep(BEEP_ONE); eng_play_at(s); }	/* jump to the chosen track */
+		return;
+	}
+}
 
 static const char *chap_label(int i) { return chap_title(i); }
 static const char *chap_value(int i)
@@ -1074,36 +1127,46 @@ static void chapters_menu(void)
 {
 	struct eng_info e; eng_info(&e);
 	struct list_view v = { "Chapters", chap_count(), chap_index(e.sec) < 0 ? 0 : chap_index(e.sec), 0, chap_label, chap_value, 0, LI_NONE, 0, 0 };
+	v.ncase = 1;	/* chapter titles in their own case */
 	int s = list_run(&v);
 	if (s >= 0) eng_seek_to(chap_start(s));
 }
 
+enum { PO_SLEEP, PO_SHUFFLE, PO_REPEAT, PO_QUEUE, PO_SPEED, PO_CHAPTERS, PO_LYRICS, PO_SOUND };
 static void play_options(int music, int *lyrics)	/* lyrics: the .lrc view on/off (0 = the song has none) */
 {
+	static int poact[7];
 	struct list_view v = { "Options", 0, 0, 0, opt_label, 0, 0, LI_NONE, 0, 0 };
 	for (;;) {
-		int snd = music ? 3 : 2 + (chap_count() > 0);	/* then Lyrics (a song with a .lrc), then the quick sound menu */
-		int lyr = lyrics && lrc_count() ? snd : -1;
-		if (lyr >= 0) { snprintf(opt_items[snd], 40, "Lyrics: %s", *lyrics ? "on" : "off"); snd++; }
-		v.n = snd + 1;
-		snprintf(opt_items[snd], 40, "Sound");
+		int n = 0;
+#define PROW(a, ...) do { snprintf(opt_items[n], 40, __VA_ARGS__); poact[n++] = (a); } while (0)
 		int m = eng_sleep_left();
-		if (m) snprintf(opt_items[0], 40, "Sleep timer: %d min", m); else snprintf(opt_items[0], 40, "Sleep timer: off");
+		if (m) PROW(PO_SLEEP, "Sleep timer: %d min", m); else PROW(PO_SLEEP, "Sleep timer: off");
 		if (music) {
-			snprintf(opt_items[1], 40, "Shuffle: %s", eng_shuffle ? "on" : "off");
-			snprintf(opt_items[2], 40, "Repeat: %s", repeat_names[eng_repeat]);
-		} else snprintf(opt_items[1], 40, "Speed: %d.%02dx", eng_speed / 100, eng_speed % 100);
-		if (!music && chap_count()) snprintf(opt_items[2], 40, "Chapters (%d)", chap_count());
+			PROW(PO_SHUFFLE, "Shuffle: %s", eng_shuffle ? "on" : "off");
+			PROW(PO_REPEAT, "Repeat: %s", repeat_names[eng_repeat]);
+			{ struct eng_info e; eng_info(&e); if (e.n > 1) PROW(PO_QUEUE, "Queue (%d)", e.n); }
+		} else {
+			PROW(PO_SPEED, "Speed: %d.%02dx", eng_speed / 100, eng_speed % 100);
+			if (chap_count()) PROW(PO_CHAPTERS, "Chapters (%d)", chap_count());
+		}
+		if (lyrics && lrc_count()) PROW(PO_LYRICS, "Lyrics: %s", *lyrics ? "on" : "off");
+		PROW(PO_SOUND, "Sound");
+#undef PROW
+		v.n = n;
 		int s = list_run(&v);
 		if (s < 0) return;
 		pending_slide = 0;
-		if (s == snd) { pending_slide = 1; sound_quick_menu(0); pending_slide = -1; continue; }
-		if (s == lyr) { *lyrics = !*lyrics; continue; }
-		if (s == 0) { int cur = eng_sleep_min; eng_set_sleep(cur >= 60 ? 0 : cur + 15); }
-		else if (s == 1 && music) { eng_shuffle = !eng_shuffle; pos_dirty = 1; }
-		else if (s == 1) { static const int sp[] = { 100, 125, 150, 200, 75 }; int i = 0; while (i < 5 && sp[i] != eng_speed) i++; eng_speed = sp[(i + 1) % 5]; pos_dirty = 1; }
-		else if (s == 2 && !music) { pending_slide = 1; chapters_menu(); return; }
-		else if (s == 2) { eng_repeat = (eng_repeat + 1) % 3; pos_dirty = 1; }
+		switch (poact[s]) {
+		case PO_SLEEP: { int cur = eng_sleep_min; eng_set_sleep(cur >= 60 ? 0 : cur + 15); break; }
+		case PO_SHUFFLE: eng_shuffle = !eng_shuffle; pos_dirty = 1; break;
+		case PO_REPEAT: eng_repeat = (eng_repeat + 1) % 3; pos_dirty = 1; break;
+		case PO_QUEUE: pending_slide = 1; queue_screen(); pending_slide = -1; return;
+		case PO_SPEED: { static const int sp[] = { 100, 125, 150, 200, 75 }; int i = 0; while (i < 5 && sp[i] != eng_speed) i++; eng_speed = sp[(i + 1) % 5]; pos_dirty = 1; break; }
+		case PO_CHAPTERS: pending_slide = 1; chapters_menu(); return;
+		case PO_LYRICS: *lyrics = !*lyrics; break;
+		case PO_SOUND: pending_slide = 1; sound_quick_menu(0); pending_slide = -1; continue;
+		}
 		pos_save();
 	}
 }
@@ -1678,6 +1741,7 @@ reload:;
 		ntracks = list_dir(folders[b].path, 0, ".mp3", podcasts);
 		memcpy(tracks, items, sizeof tracks[0] * ntracks);
 		struct list_view t = { folders[b].name, ntracks, 0, 0, tr_label, 0, tr_mark, LI_TRACK, "No audio files", 0, 0, -1, podcasts ? episode_option : opt_audiobooks };
+		t.ncase = 1;	/* track / episode file names in their own case */
 		t.playable = tr_playable;
 		if (podcasts) { ep_setup(ntracks); t.ep = 1; t.thumb = ep_thumb; t.value = ep_value; t.state = ep_state; t.progress = ep_progress; }
 		for (int i = 0; i < ntracks; i++) if (tr_mark(i)) t.sel = i;
@@ -1789,6 +1853,7 @@ static void games_menu(void)
 	n = add_games(n, "/contents/Games/NES", ".nes", 'n');
 	n = add_games(n, "/contents/Games/Doom", ".wad", 'd');
 	struct list_view v = { "Games", n, 0, 0, ga_label, ga_value, 0, LI_NONE, "Copy games to H:\\Games (GB), Games\\GBA, Games\\NES, Games\\Doom", 0 };
+	v.ncase = 1;	/* game file names in their own case */
 	v.option = opt_games;
 	for (;;) {
 		int s = list_run(&v);
@@ -2044,7 +2109,7 @@ static void home(void)
 			/* one loop: RESUME, the rows, then RESUME again (UP from RESUME = the last row, DOWN from the last row = RESUME) */
 			if (ui_home_tab) {
 				if (k == K_DOWN) { ui_home_tab = 0; sel = home_order[0]; }
-				else if (k == K_UP) { ui_home_tab = 0; sel = home_order[home_order_n - 1]; }
+				else if (k == K_UP) { if (eng_active()) strip_focus_run(); else { ui_home_tab = 0; sel = home_order[home_order_n - 1]; } }	/* UP from RESUME, playing: into the strip (as from a list's first row) */
 			}
 			else if (k == K_UP) { if (pos == 0) ui_home_tab = 2; else sel = home_order[pos - 1]; }
 			else if (k == K_DOWN) { if (pos + 1 < home_order_n) sel = home_order[pos + 1]; else ui_home_tab = 2; }

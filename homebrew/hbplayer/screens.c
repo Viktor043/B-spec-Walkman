@@ -782,18 +782,30 @@ void scr_hold(void)
 static int row_tx(const struct list_view *v, int sel)
 {
 	if (v->thumb) return 36;
-	if (v->icon == LI_FOLDER) return SNRGY ? 32 : 28;
+	if (v->icon == LI_FOLDER || v->icon == LI_ARTIST) return SNRGY ? 32 : 28;
 	if (SNRGY) return 12;
 	return sel ? 29 : 8;
 }
-static int snrgy_chev(const struct list_view *v) { return SNRGY && !v->big && !v->ep && v->icon != LI_TRACK; }
+static int snrgy_chev(const struct list_view *v) { return SNRGY && !v->big && !v->cmp && !v->ep && v->icon != LI_TRACK; }
+
+/* the width a right-aligned value is drawn in: its own width, capped so a long one (a full artist name in a mixed
+ * song list) can never run left under the label. Longer than the cap is clipped with "..." */
+static int row_val_w(const struct list_view *v, int i)
+{
+	if (!v->value) return 0;
+	const char *val = v->value(i);
+	if (!val || !*val) return 0;
+	int w = gfx_text_w(val, 1), m = (W - 24) * 2 / 5;
+	return w < m ? w : m;
+}
 
 static int row_right(const struct list_view *v, int i)
 {
 	int sb = v->n > lv_rows(v);	/* the scrollbar moves the chevron and the value 10 px left: the label ends before them */
 	int right = W - 10 - (snrgy_chev(v) ? (sb ? 28 : 18) : 0);
 	if (v->mark && v->mark(i)) right = W - 30;
-	if (v->value) { const char *val = v->value(i); if (val && *val) right -= gfx_text_w(val, 1) + 16; }	/* the "..." keeps a clear gap to the value */
+	int vw = row_val_w(v, i);
+	if (vw) right -= vw + 16;	/* the "..." keeps a clear gap to the value */
 	return right;
 }
 
@@ -842,12 +854,26 @@ static void scr_grid(const struct list_view *v)
 	}
 }
 
+/* a person glyph (head + shoulders), 16x16, in colour c at (x, y): the Artists list icon */
+static void draw_person(int x, int y, uint16_t c)
+{
+	static const unsigned short g[16] = {
+		0x0000, 0x03C0, 0x07E0, 0x07E0, 0x07E0, 0x03C0, 0x0000, 0x03C0,
+		0x0FF0, 0x1FF8, 0x3FFC, 0x3FFC, 0x7FFE, 0x7FFE, 0x7FFE, 0x0000,
+	};
+	for (int j = 0; j < 16; j++)
+		for (int i = 0; i < 16; i++)
+			if (g[j] & (1 << (15 - i))) gfx_fill(x + i, y + j, 1, 1, c);
+}
+
 void scr_list(const struct list_view *v)
 {
 	if (v->grid) { scr_grid(v); return; }
 	background();
 	scr_status(v->title);
 	if (!v->n) { gfx_text_wrap(16, 120, v->empty ? v->empty : "(empty)", C_GREY, W - 32, 4, 22); return; }
+	int saved_caps = gfx_caps;
+	if (v->ncase) gfx_caps = 0;	/* content rows (songs, albums, artists) keep their own case; the title stays upper */
 	int rows = lv_rows(v), rh = lv_rowh(v), sb = v->n > rows;
 	for (int r = 0; r < rows; r++) {
 		int i = v->top + r;
@@ -856,8 +882,8 @@ void scr_list(const struct list_view *v)
 		if (sel && !sliding) sel_bar_h(y, sb, rh);
 		if (sliding) sel = 0;	/* while the bar slides, every row is drawn in its normal colours */
 		uint16_t fg = sel ? C_BLACK : C_WHITE;
-		if (v->big || v->ep) {	/* cover on the left, the name on top, the value (if any) below in grey */
-			int th = v->ep ? EP_THUMB : BIG_THUMB, st = v->ep && v->state ? v->state(i) : 0;
+		if (v->big || v->ep || v->cmp) {	/* cover on the left, the name on top, the value (if any) below in grey */
+			int th = v->ep ? EP_THUMB : v->cmp ? CMP_THUMB : BIG_THUMB, st = v->ep && v->state ? v->state(i) : 0;
 			struct img ic = v->thumb ? v->thumb(i) : (struct img){ 0, 0, 0 };
 			if (ic.w == th) { if (st == 2 && !sel) blit_dim(ic, 4, y + 2); else gfx_blit(ic, 4, y + 2); }
 			else { gfx_fill(4, y + 2, th, th, sel ? RGB(200, 120, 0) : RGB(46, 50, 60)); blit_mask(gfx_tex(v->icon == LI_FOLDER ? T_FOLDER : T_NOTE), 4 + th / 2 - 9, y + 2 + th / 2 - 9, sel ? C_BLACK : C_GREY); }
@@ -881,7 +907,8 @@ void scr_list(const struct list_view *v)
 			struct img ic = v->thumb(i);
 			if (ic.w) { gfx_blit(gfx_scaled(ic, 26, 26, small), 4, y + 1); }
 			else { gfx_fill(4, y + 1, 26, 26, sel ? RGB(200, 120, 0) : RGB(46, 50, 60)); blit_mask(gfx_tex(T_NOTE), 8, y + 5, sel ? C_BLACK : C_GREY); }
-		} else if (v->icon == LI_FOLDER) blit_mask(gfx_tex(T_FOLDER), 6, y + 5, fg);
+		} else if (v->icon == LI_ARTIST) draw_person(6, y + 5, fg);
+		else if (v->icon == LI_FOLDER) blit_mask(gfx_tex(T_FOLDER), 6, y + 5, fg);
 		else if (sel && !SNRGY) blit_mask(gfx_tex(T_PLAYBOX), 6, y + 5, C_BLACK);
 		int tx = row_tx(v, sel), right = row_right(v, i);
 		if (SNRGY) {	/* rules between rows (not next to the selection), a chevron where the row opens something */
@@ -891,9 +918,10 @@ void scr_list(const struct list_view *v)
 		if (v->mark && v->mark(i)) blit_mask(gfx_tex(T_ARROW), W - 28, y + 5, sel ? C_BLACK : C_GREEN);
 		if (v->value) {
 			const char *val = v->value(i);
-			if (val && *val) {
+			int vw = row_val_w(v, i);
+			if (val && *val && vw) {
 				int vr = v->mark && v->mark(i) ? W - 30 : W - 10 - (snrgy_chev(v) ? (sb ? 28 : 18) : 0);
-				gfx_text(vr - gfx_text_w(val, 1), y + 3, val, sel ? C_BLACK : SNRGY ? C_GREY : C_ORANGE, 1);
+				gfx_text_clip(vr - vw, y + 3, val, sel ? C_BLACK : SNRGY ? C_GREY : C_ORANGE, vw);
 			}
 		}
 		const char *lb = v->label(i);
@@ -913,10 +941,11 @@ void scr_list(const struct list_view *v)
 		int y0 = LIST_Y0, hh = rows * rh;
 		int th = hh * rows / v->n, ty = y0 + (hh - th) * v->top / (v->n - rows);
 		if (th < 10) th = 10;
-		if (SNRGY) { rrect(W - 9, y0, 6, hh, 3, C_WHITE, 0); rrect(W - 8, ty + 1, 4, th - 2, 2, C_WHITE, 1); return; }
+		if (SNRGY) { rrect(W - 9, y0, 6, hh, 3, C_WHITE, 0); rrect(W - 8, ty + 1, 4, th - 2, 2, C_WHITE, 1); gfx_caps = saved_caps; return; }
 		gfx_fill(W - 5, y0, 3, hh, RGB(50, 56, 70));
 		gfx_vgrad(W - 5, ty, 3, th, RGB(190, 220, 255), RGB(110, 160, 230));
 	}
+	gfx_caps = saved_caps;
 }
 
 /* Sony's EQ screen (like the Sony UI: preset list with radio buttons on top, the slider panel below, textures
@@ -958,8 +987,10 @@ void scr_sony_eq(const char *const *names, int n, int sel, int top, int active, 
 
 int scr_list_overflow(const struct list_view *v)
 {
-	if (!v->n || v->big || v->grid || v->ep) return 0;	/* big rows / mosaic / episodes: no marquee */
+	if (!v->n || v->big || v->cmp || v->grid || v->ep) return 0;	/* big / compact rows, mosaic, episodes: no marquee */
+	int oc = gfx_caps; if (v->ncase) gfx_caps = 0;	/* measure in the case the row is actually drawn in */
 	int over = gfx_text_w(v->label(v->sel), 1) - (row_right(v, v->sel) - row_tx(v, 1));
+	gfx_caps = oc;
 	return over > 0 ? over : 0;
 }
 

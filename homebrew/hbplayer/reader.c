@@ -456,9 +456,10 @@ static int book_open(struct book *b, const char *path)
 	memset(b, 0, sizeof *b);
 	snprintf(b->path, sizeof b->path, "%s", path);
 	const char *base = strrchr(path, '/'); base = base ? base + 1 : path;
+	const char *ext = strrchr(base, '.');	/* from the real name: a long title[] would truncate the ".epub" away */
+	b->epub = ext && !strcasecmp(ext, ".epub");
 	snprintf(b->title, sizeof b->title, "%s", base);
 	char *dot = strrchr(b->title, '.'); if (dot) *dot = 0;
-	b->epub = dot && !strcasecmp(base + (dot - b->title), ".epub");
 	int r = b->epub ? open_epub(b) : open_txt(b);
 	if (r) book_free(b);
 	return r;
@@ -797,6 +798,7 @@ static int reader_menu_in(int *ch, long *off, int page)
 	if (s == 0) {	/* the chapters, the current one selected */
 		lv_book = &bk;
 		struct list_view cv = { bk.title, bk.nch, cur_ch, 0, chap_label, 0, 0, LI_FOLDER, 0, 0 };
+		cv.ncase = 1;	/* chapter titles in their own case */
 		if (cv.sel >= LIST_ROWS) cv.top = cv.sel - LIST_ROWS / 2;
 		int c = list_run(&cv);
 		if (c >= 0) { *ch = c; *off = 0; return 1; }
@@ -815,6 +817,7 @@ static int reader_menu_in(int *ch, long *off, int page)
 		for (int i = 0; i < nmarks && nbm < 256; i++) if (marks[i].bm && !strcmp(marks[i].path, bk.path)) bm_idx[nbm++] = i;
 		if (!nbm) { eng_note("No bookmarks"); return 0; }
 		struct list_view bv = { "Bookmarks", nbm, 0, 0, bm_label, 0, 0, LI_NONE, 0, 0 };
+		bv.ncase = 1;	/* bookmark labels (chapter names) in their own case */
 		bv.option = bm_delete;
 		int c = list_run(&bv);
 		if (c >= 0 && c < nbm) { struct mark *m = &marks[bm_idx[c]]; *ch = m->ch; *off = m->off; return 1; }
@@ -952,6 +955,7 @@ static const char *book_label(int i)
 	const char *s = strrchr(bpaths[i], '/'); s = s ? s + 1 : bpaths[i];
 	snprintf(b, sizeof b, "%s", s);
 	char *dot = strrchr(b, '.'); if (dot) *dot = 0;
+	char *dd = strstr(b, " -- "); if (dd) *dd = 0;	/* "Title -- Author -- publisher -- hash -- Anna's Archive" -> just the title */
 	for (char *p = b; *p; p++) if (*p == '_') *p = ' ';
 	return b;
 }
@@ -981,6 +985,7 @@ void books_menu(void)
 	qsort(bpaths, nbooks, PATHLEN, cmp_path);
 	marks_load();
 	struct list_view v = { "Books", nbooks, 0, 0, book_label, book_value, 0, LI_NONE, "No books. Copy EPUB or TXT files to the Books folder.", 0 };
+	v.ncase = 1;		/* book titles are single files: their own case, not the UI upper case */
 	v.option = opt_books;	/* text size, orientation, start this book over (ctxopt.c) */
 	for (;;) {
 		v.n = nbooks;
