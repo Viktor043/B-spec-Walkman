@@ -154,6 +154,8 @@ extern int ui_home_tab;		/* SNRGY home: 0 the list has the focus, 2 the RESUME h
 extern const int home_order[];	/* SNRGY home: the slots in list order (no "Now playing": the RESUME tab is that) */
 extern const int home_order_n;
 extern const int home_grid[9];	/* SNRGY home as a 3x3 grid: the slots in reading order */
+extern int ui_home_pulse;	/* 0..3: the selected home tile's pulse step */
+void scr_home_pulse(int sel, int *rx, int *ry, int *rw, int *rh);	/* redraw just the selected tile (the pulse); the area to flip */
 #define PLAYER_ART_BIG 216	/* SNRGY player: the cover, 12 px from the sides and the top; one control row under it */
 int batt_bars(int pct);		/* the strip battery: Sony's four stages, 3 bars .. 0 */
 void scr_volume(int vol, int volmax);

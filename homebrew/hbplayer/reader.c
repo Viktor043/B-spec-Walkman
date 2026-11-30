@@ -631,8 +631,10 @@ static int load_chapter(int i)
 	return 0;
 }
 
-static int rd_y0(void) { return ui_book_land ? 10 : ui_theme ? 8 : TITLE_H + 6; }
-static int rd_lines(void) { return ((ui_book_land ? W : BOTTOM_Y) - rd_y0() - 4) / RD_LH; }
+/* landscape: as many lines as the 240 px page height holds with 3 px kept top and bottom, the block centred (one more
+ * line at the small and medium sizes than the old fixed 10 / 4 px margins allowed) */
+static int rd_lines(void) { return ui_book_land ? (W - 6) / RD_LH : (BOTTOM_Y - (ui_theme ? 8 : TITLE_H + 6) - 4) / RD_LH; }
+static int rd_y0(void) { return ui_book_land ? (W - rd_lines() * RD_LH) / 2 : ui_theme ? 8 : TITLE_H + 6; }
 static int npages(void) { int k = rd_lines(); return (nlines + k - 1) / k; }
 static int page_of(long off) { int l = 0; while (l + 1 < nlines && lines[l + 1].off <= off) l++; return l / rd_lines(); }
 

@@ -705,18 +705,21 @@ static uint16_t lerp565(uint16_t a, uint16_t b, int t, int n)	/* a .. b, step t 
 	return (uint16_t)(r << 11 | g << 5 | bl);
 }
 /* the home's backdrop: a soft vertical gradient (lighter at the top), per look */
-static void home_backdrop(void)
+static void home_backdrop_rect(int x0, int y0, int x1, int y1);
+static void home_backdrop(void) { home_backdrop_rect(0, 0, W, BOTTOM_Y); }
+static void home_backdrop_rect(int x0, int y0, int x1, int y1)
 {
 	/* 8-bit endpoints, ordered (4x4 Bayer) dither into RGB565: a smooth ramp with no bands on the 16-bit panel */
 	static const unsigned char bayer[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
 	int t[3], b[3];
 	if (ui_theme == 1) { t[0] = 0xEC; t[1] = 0xE9; t[2] = 0xE3; b[0] = 0xBF; b[1] = 0xBB; b[2] = 0xB3; }
 	else { t[0] = 0x26; t[1] = 0x27; t[2] = 0x2B; b[0] = 0x05; b[1] = 0x05; b[2] = 0x06; }
-	for (int y = 0; y < BOTTOM_Y; y++) {
+	if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0; if (x1 > W) x1 = W; if (y1 > BOTTOM_Y) y1 = BOTTOM_Y;
+	for (int y = y0; y < y1; y++) {
 		int c[3];
 		for (int k = 0; k < 3; k++) c[k] = (t[k] << 8) + ((b[k] - t[k]) << 8) * y / (BOTTOM_Y - 1);	/* 8.8 fixed */
 		uint16_t *row = fb + y * W;
-		for (int x = 0; x < W; x++) {
+		for (int x = x0; x < x1; x++) {
 			int d = bayer[y & 3][x & 3];
 			int r = (c[0] + d * 128) >> 11, g = (c[1] + d * 64) >> 10, bl = (c[2] + d * 128) >> 11;	/* + up to one 565 step */
 			row[x] = (uint16_t)((r > 31 ? 31 : r) << 11 | (g > 63 ? 63 : g) << 5 | (bl > 31 ? 31 : bl));
@@ -742,13 +745,14 @@ static int icon3d_slot(int k)
 	}
 	return -1;
 }
-static void icon_float(int k, int cx, int cy, int on, uint16_t face, uint16_t side, uint16_t shadow)
-{
+static void icon_float(int k, int cx, int cy, int on, int step, uint16_t face, uint16_t side, uint16_t shadow)
+{	/* step 0..3: the selected icon's pulse (four slightly bigger renderings; the shadow widens with it) */
 	int sl = icon3d_slot(k);
 	if (sl < 0) return;
-	const unsigned char *m = snrgy_icon3d[sl][on ? 1 : 0];
+	if (step < 0) step = 0; if (step > SNRGY_ICON3D_STEPS - 2) step = SNRGY_ICON3D_STEPS - 2;
+	const unsigned char *m = snrgy_icon3d[sl][on ? 1 + step : 0];
 	int lift = on ? 5 : 0, x0 = cx - SNRGY_ICON3D / 2, y0 = cy - SNRGY_ICON3D / 2 - lift;
-	int sw = on ? 14 : 12, shh = on ? 3 : 2, scy = cy + (on ? 22 : 20), amp = on ? 45 : 60;
+	int sw = on ? 13 + step : 12, shh = on ? 3 : 2, scy = cy + (on ? 22 : 20), amp = on ? 50 - step * 3 : 60;
 	for (int y = -shh; y <= shh; y++) for (int x = -sw; x <= sw; x++) {
 		int d = x * x * 256 / (sw * sw) + y * y * 256 / (shh * shh);
 		if (d < 256) px_blend(cx + x, scy + y, shadow, (256 - d) * (256 - d) / 256 * amp / 256);
@@ -759,22 +763,36 @@ static void icon_float(int k, int cx, int cy, int on, uint16_t face, uint16_t si
 		if (a) px_blend(x0 + i, y0 + j, face, a > 255 ? 255 : a);
 	}
 }
+int ui_home_pulse;	/* 0..3: the selected home tile's pulse step (hbplayer.c steps it while the home is up) */
+#define HG_Y0 38
+#define HG_CH ((BOTTOM_Y - GRID_CAP_H - HG_Y0) / 3)	/* 3 rows of 67 px x 80 */
+static void home_grid_cell(int r, int sel)
+{
+	int i = home_grid[r], cx = (r % 3) * 80, cy = HG_Y0 + (r / 3) * HG_CH, on = !ui_home_tab && i == sel;
+	int silver = ui_theme == 1;
+	uint16_t face = on ? C_WHITE : lerp565(C_WHITE, silver ? RGB(0xD8, 0xD5, 0xCE) : RGB(0x20, 0x21, 0x25), 15, 100);
+	uint16_t side = silver ? RGB(0x9A, 0x96, 0x8E) : RGB(0x5A, 0x5B, 0x62), shadow = silver ? RGB(0x6E, 0x6A, 0x62) : RGB(0x00, 0x00, 0x00);
+	icon_float(home_icon(i), cx + 40, cy + HG_CH / 2 - 2, on, ui_home_pulse, face, side, shadow);
+	if (i == 1 && ui_pod_new > 0) { char n[8]; snprintf(n, sizeof n, "%d", ui_pod_new); gfx_text(cx + 74 - gfx_text_w(n, 1), cy + 3, n, C_GREY, 1); }
+}
+/* the pulse: only the selected tile's cell is drawn again (backdrop + icon); *rect gets the area to show */
+void scr_home_pulse(int sel, int *rx, int *ry, int *rw, int *rh)
+{
+	*rw = 0;
+	for (int r = 0; r < 9; r++) if (home_grid[r] == sel) {
+		int cx = (r % 3) * 80, cy = HG_Y0 + (r / 3) * HG_CH - 6;	/* 6 px above: the lifted icon */
+		home_backdrop_rect(cx, cy, cx + 80, cy + HG_CH + 6);
+		home_grid_cell(r, sel);
+		*rx = cx; *ry = cy; *rw = 80; *rh = HG_CH + 6;
+	}
+}
 static void snrgy_home_grid(int sel, const char *nowline)
 {
 	home_backdrop();
 	int tx = 12, w = gfx_text_w("Resume", 1), hy = 6;	/* RESUME as in the list: the header above the tiles */
 	if (ui_home_tab) rrect(tx - 7, hy, w + 14, 24, 6, ui_theme == 1 ? th_rule : C_WHITE, 1);
 	gfx_text(tx, hy + 1, "Resume", RGB(0xE2, 0x06, 0x13), 1);
-	int y0 = 38, ch = (BOTTOM_Y - GRID_CAP_H - y0) / 3;	/* 3 rows of 67 px x 80 */
-	for (int r = 0; r < 9; r++) {
-		int i = home_grid[r], cx = (r % 3) * 80, cy = y0 + (r / 3) * ch, on = !ui_home_tab && i == sel;
-		int silver = ui_theme == 1;
-		uint16_t face = on ? C_WHITE : lerp565(C_WHITE, silver ? RGB(0xD8, 0xD5, 0xCE) : RGB(0x20, 0x21, 0x25), 15, 100);
-		uint16_t side = silver ? RGB(0x9A, 0x96, 0x8E) : RGB(0x5A, 0x5B, 0x62), shadow = silver ? RGB(0x6E, 0x6A, 0x62) : RGB(0x00, 0x00, 0x00);
-		if (on) { side = silver ? RGB(0x8A, 0x86, 0x7E) : RGB(0x8C, 0x8D, 0x93); }
-		icon_float(home_icon(i), cx + 40, cy + ch / 2 - 2, on, face, side, shadow);
-		if (i == 1 && ui_pod_new > 0) { char n[8]; snprintf(n, sizeof n, "%d", ui_pod_new); gfx_text(cx + 74 - gfx_text_w(n, 1), cy + 3, n, on ? C_BLACK : C_GREY, 1); }
-	}
+	for (int r = 0; r < 9; r++) home_grid_cell(r, sel);
 	grid_caption_line(ui_home_tab ? "Resume" : home_name(sel), 0, 0);
 	bottom_bar(BB_NOTE, nowline, C_WHITE);
 }
@@ -1480,6 +1498,14 @@ void scr_calc(const struct calc_view *v)
 		} else if (!strcmp(k, "π")) {	/* nor a pi */
 			aa_draw((struct aa_shape){ 3, mx - 8, my - 7, mx + 8, my - 4.5f, 1.2f }, c);
 			aa_line(mx - 3.5f, my - 5, mx - 4.5f, my + 7, 2.6f, c); aa_line(mx + 3.5f, my - 5, mx + 4.5f, my + 7, 2.6f, c);
+		} else if (!strcmp(k, "÷") || !strcmp(k, "×") || !strcmp(k, "-") || !strcmp(k, "+") || !strcmp(k, "=")) {
+			/* the operators column: drawn, a third bigger than the font's, so they read at a glance */
+			float sz = ch < 40 ? 6.5f : 7.5f, t = 2.6f;
+			if (k[0] == '+') { aa_line(mx - sz, my, mx + sz, my, t, c); aa_line(mx, my - sz, mx, my + sz, t, c); }
+			else if (k[0] == '-') aa_line(mx - sz, my, mx + sz, my, t, c);
+			else if (k[0] == '=') { aa_line(mx - sz, my - 3.5f, mx + sz, my - 3.5f, t, c); aa_line(mx - sz, my + 3.5f, mx + sz, my + 3.5f, t, c); }
+			else if (!strcmp(k, "×")) { float d = sz * 0.78f; aa_line(mx - d, my - d, mx + d, my + d, t, c); aa_line(mx - d, my + d, mx + d, my - d, t, c); }
+			else { aa_line(mx - sz, my, mx + sz, my, t, c); aa_draw((struct aa_shape){ 1, mx, my - sz * 0.72f, 2.0f }, c); aa_draw((struct aa_shape){ 1, mx, my + sz * 0.72f, 2.0f }, c); }
 		} else text_bold_center(x + cw / 2, y + (ch - LINE_H) / 2 + 1, k, c);
 	}
 	gfx_caps = caps;

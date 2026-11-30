@@ -34,9 +34,12 @@ def make(kind, N=N):
     elif kind == 'settings':
         for yy, kx in ((5, 14), (11, 7), (17, 12)):
             d.line([P(2, yy), P(20, yy)], fill=c, width=w); d.ellipse([P(kx - 2.5, yy - 2.5), P(kx + 2.5, yy + 2.5)], fill=c)
-    elif kind == 'books':  # a closed book with a bookmark ribbon
-        d.rounded_rectangle([P(4, 2), P(18, 20)], radius=1.5 * k, outline=c, width=w); d.line([P(7, 2.5), P(7, 19.5)], fill=c, width=w)
-        d.polygon([P(12, 2), P(16, 2), P(16, 10), P(14, 8), P(12, 10)], fill=c)
+    elif kind == 'books':  # an open book: two pages curving up from the spine, a few lines of text on each
+        for sx in (-1, 1):
+            X = lambda v: 11 + sx * v
+            d.line([P(11, 6.2), P(X(3.5), 4.4), P(X(9.5), 4.6), P(X(9.5), 17.6), P(X(3.5), 17.4), P(11, 19.2)], fill=c, width=w, joint='curve')
+            for yy in (8.4, 11.2, 14.0): d.line([P(X(2.6), yy), P(X(7.4), yy - 0.15)], fill=c, width=int(1.25 * k))
+        d.line([P(11, 6.2), P(11, 19.2)], fill=c, width=w)
     elif kind == 'tools':  # a classic open-end wrench: diagonal handle, round head with a slot opening to the top right
         import math
         d.line([P(4.2, 17.8), P(13, 9)], fill=c, width=int(3.4 * k))
@@ -100,11 +103,12 @@ with open(OUT, 'w') as o:
             A.append([0, 0, 0, x, y, 1, -v * x, -v * y]); b.append(v)
         return np.linalg.solve(np.array(A, float), np.array(b, float)).tolist()
     o.write('#define SNRGY_ICON3D %d\n/* order: %s */\n' % (B3, ', '.join(home3d)))
-    o.write('static const unsigned char snrgy_icon3d[%d][2][%d] = {\n' % (len(home3d), B3 * B3))
+    o.write('#define SNRGY_ICON3D_STEPS 5	/* [0] normal, [1..4] the selected icon, growing: its pulse */\n')
+    o.write('static const unsigned char snrgy_icon3d[%d][5][%d] = {\n' % (len(home3d), B3 * B3))
     for k in home3d:
         src = Image.frombytes('L', (NB * SS, NB * SS), bytes(v * 17 for v in make(k, NB * SS)))  # drawn at 320 px: clean edges
         o.write('\t{ /* %s */\n' % k)
-        for zoom in (0.92, 1.12):
+        for zoom in (0.92, 1.06, 1.09, 1.12, 1.15):  # normal, then the selected one's pulse
             th = math.radians(DEG); hw = NB * zoom / 2.0; C = B3 / 2.0
             corners = []
             for (x, y) in ((-hw, -hw), (hw, -hw), (hw, hw), (-hw, hw)):

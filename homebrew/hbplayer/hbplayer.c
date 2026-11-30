@@ -2142,8 +2142,16 @@ static void home(void)
 		if (redraw && backlight_on && !popup_active()) { home_draw(sel); flip(); redraw = 0; }
 		{ static int warmed; if (!warmed) { warmed = 1; warm_start(); } }	/* the home screen is up: warm the rest behind it */
 		idle_tick(0);
-		int k = poll_key(1000);
+		int pulsing = ui_theme && ui_grid_home && !ui_home_tab && backlight_on && !popup_active();
+		int k = poll_key(pulsing ? 175 : 1000);	/* the selected tile breathes: 8 steps of 175 ms, about 1.4 s a cycle */
 		if (k == K_REDRAW) { redraw = 1; continue; }
+		if (k < 0 && pulsing && !redraw) {
+			static const int seq[8] = { 0, 1, 2, 3, 3, 2, 1, 0 };
+			static int ph;
+			ph = (ph + 1) % 8; ui_home_pulse = seq[ph];
+			int rx, ry, rw, rh; scr_home_pulse(sel, &rx, &ry, &rw, &rh);
+			if (rw) gfx_flip_rect(rx, ry, rw, rh);
+		}
 		if (k < 0) {	/* refresh the "now playing" line only when the track changes */
 			static char shown[96];
 			static int was_dl;	/* the badge follows downloads running in the background (and their end) */
