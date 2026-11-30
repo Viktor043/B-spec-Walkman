@@ -141,8 +141,8 @@ static void dm_flush(void)
 		for (int y = 274; y < H; y++) { fb[y * W] = c; fb[y * W + W - 1] = c; }
 	}
 }
-/* Sony's battery: four stages, 3 bars (full) .. 0 (empty); the bars step at 70 / 40 / 15 % */
-int batt_bars(int pct) { return pct >= 70 ? 3 : pct >= 40 ? 2 : pct >= 15 ? 1 : 0; }
+/* the battery: four bars (full) .. 0 (empty), stepping at 80 / 55 / 30 / 10 %; the terminal always stays */
+int batt_bars(int pct) { return pct >= 80 ? 4 : pct >= 55 ? 3 : pct >= 30 ? 2 : pct >= 10 ? 1 : 0; }
 
 /* row 0 of the strip: [state + left text] ... [BT] [H] [battery] [24 h clock]; returns the column where the right part starts */
 static int dm_status_row(const char *left)
@@ -153,12 +153,12 @@ static int dm_status_row(const char *left)
 	if (tm) snprintf(clk, sizeof clk, "%02d:%02d", tm->tm_hour, tm->tm_min);
 	int c = DM_W - dm_w(clk);
 	dm_text(c, 0, clk, DM_W);
-	if (ui_st.batt >= 0) {	/* Sony's battery, no outline: three solid blocks (3 x 5 dots, 1 apart) and the terminal; an empty
-		 * block keeps only its bottom row, so the four stages read as 3, 2, 1 and none */
+	if (ui_st.batt >= 0) {	/* Sony-style battery, no outline: four slim bars (2 x 5 dots, 1 apart) that go out from the right as
+		 * it discharges, and the terminal, which always stays */
 		int bx = c - 16, bars = batt_bars(ui_st.batt);
-		for (int i = 0; i < 3; i++)
-			for (int x = 0; x < 3; x++)
-				for (int y = i < bars ? 0 : 4; y < 5; y++) dm_dot(bx + i * 4 + x, y);
+		for (int i = 0; i < bars; i++)
+			for (int x = 0; x < 2; x++)
+				for (int y = 0; y < 5; y++) dm_dot(bx + i * 3 + x, y);
 		dm_dot(bx + 12, 1); dm_dot(bx + 12, 2); dm_dot(bx + 12, 3);
 		c = bx - 2;
 		if (ui_st.charging) c = dm_text(c - 6, 0, "+", DM_W) - 8;
@@ -707,8 +707,21 @@ static uint16_t lerp565(uint16_t a, uint16_t b, int t, int n)	/* a .. b, step t 
 /* the home's backdrop: a soft vertical gradient (lighter at the top), per look */
 static void home_backdrop(void)
 {
-	uint16_t top = ui_theme == 1 ? RGB(0xF8, 0xF6, 0xF1) : RGB(0x34, 0x35, 0x3A), bot = ui_theme == 1 ? RGB(0xCD, 0xC9, 0xC1) : RGB(0x0B, 0x0B, 0x0D);
-	for (int y = 0; y < BOTTOM_Y; y++) gfx_fill(0, y, W, 1, lerp565(top, bot, y, BOTTOM_Y - 1));
+	/* 8-bit endpoints, ordered (4x4 Bayer) dither into RGB565: a smooth ramp with no bands on the 16-bit panel */
+	static const unsigned char bayer[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
+	int t[3], b[3];
+	if (ui_theme == 1) { t[0] = 0xEC; t[1] = 0xE9; t[2] = 0xE3; b[0] = 0xBF; b[1] = 0xBB; b[2] = 0xB3; }
+	else { t[0] = 0x26; t[1] = 0x27; t[2] = 0x2B; b[0] = 0x05; b[1] = 0x05; b[2] = 0x06; }
+	for (int y = 0; y < BOTTOM_Y; y++) {
+		int c[3];
+		for (int k = 0; k < 3; k++) c[k] = (t[k] << 8) + ((b[k] - t[k]) << 8) * y / (BOTTOM_Y - 1);	/* 8.8 fixed */
+		uint16_t *row = fb + y * W;
+		for (int x = 0; x < W; x++) {
+			int d = bayer[y & 3][x & 3];
+			int r = (c[0] + d * 128) >> 11, g = (c[1] + d * 64) >> 10, bl = (c[2] + d * 128) >> 11;	/* + up to one 565 step */
+			row[x] = (uint16_t)((r > 31 ? 31 : r) << 11 | (g > 63 ? 63 : g) << 5 | (bl > 31 ? 31 : bl));
+		}
+	}
 }
 /* blend colour c over the pixel at (x, y) with coverage a (0..255) */
 static void px_blend(int x, int y, uint16_t c, int a)
@@ -717,9 +730,10 @@ static void px_blend(int x, int y, uint16_t c, int a)
 	uint16_t *d = fb + y * W + x;
 	*d = a >= 255 ? c : lerp565(*d, c, a, 255);
 }
-/* the home grid's floating icons (pre-rendered in perspective by tools/mkicons.py): the side first, 2 px to the left
- * and 1 down in a darker colour, then the face, so each icon has a thickness; a soft shadow ellipse on the floor
- * under it. The selected one is the bigger rendering, lifted 6 px, its shadow wider and fainter. Integer only. */
+/* the home grid's floating icons (pre-rendered in perspective by tools/mkicons.py), one crisp pass: the LCD smears a
+ * second offset contour (a darker "side") into a double image, so the depth comes from the tilt and a small soft
+ * shadow on the floor. Edges are steepened (coverage x 1.4) so few half-lit grey pixels remain. The selected one is
+ * the bigger rendering, lifted 5 px. Integer only. */
 static int icon3d_slot(int k)
 {
 	switch (k) {
@@ -733,19 +747,16 @@ static void icon_float(int k, int cx, int cy, int on, uint16_t face, uint16_t si
 	int sl = icon3d_slot(k);
 	if (sl < 0) return;
 	const unsigned char *m = snrgy_icon3d[sl][on ? 1 : 0];
-	int lift = on ? 6 : 0, x0 = cx - SNRGY_ICON3D / 2, y0 = cy - SNRGY_ICON3D / 2 - lift;
-	int sw = on ? 19 : 16, shh = on ? 5 : 4, scy = cy + (on ? 24 : 21), amp = on ? 80 : 110;
+	int lift = on ? 5 : 0, x0 = cx - SNRGY_ICON3D / 2, y0 = cy - SNRGY_ICON3D / 2 - lift;
+	int sw = on ? 14 : 12, shh = on ? 3 : 2, scy = cy + (on ? 22 : 20), amp = on ? 45 : 60;
 	for (int y = -shh; y <= shh; y++) for (int x = -sw; x <= sw; x++) {
 		int d = x * x * 256 / (sw * sw) + y * y * 256 / (shh * shh);
 		if (d < 256) px_blend(cx + x, scy + y, shadow, (256 - d) * (256 - d) / 256 * amp / 256);
 	}
-	for (int pass = 0; pass < 2; pass++) {
-		int ox = pass ? 0 : -2, oy = pass ? 0 : 1;
-		uint16_t c = pass ? face : side;
-		for (int j = 0; j < SNRGY_ICON3D; j++) for (int i = 0; i < SNRGY_ICON3D; i++) {
-			int a = m[j * SNRGY_ICON3D + i];
-			if (a) px_blend(x0 + i + ox, y0 + j + oy, c, a * 17);
-		}
+	(void)side;
+	for (int j = 0; j < SNRGY_ICON3D; j++) for (int i = 0; i < SNRGY_ICON3D; i++) {
+		int a = m[j * SNRGY_ICON3D + i] * 24;	/* 0..15 -> 0..360: steeper edges */
+		if (a) px_blend(x0 + i, y0 + j, face, a > 255 ? 255 : a);
 	}
 }
 static void snrgy_home_grid(int sel, const char *nowline)
@@ -758,7 +769,7 @@ static void snrgy_home_grid(int sel, const char *nowline)
 	for (int r = 0; r < 9; r++) {
 		int i = home_grid[r], cx = (r % 3) * 80, cy = y0 + (r / 3) * ch, on = !ui_home_tab && i == sel;
 		int silver = ui_theme == 1;
-		uint16_t face = on ? C_WHITE : lerp565(C_WHITE, silver ? RGB(0xE6, 0xE3, 0xDC) : RGB(0x24, 0x25, 0x29), 3, 10);
+		uint16_t face = on ? C_WHITE : lerp565(C_WHITE, silver ? RGB(0xD8, 0xD5, 0xCE) : RGB(0x20, 0x21, 0x25), 15, 100);
 		uint16_t side = silver ? RGB(0x9A, 0x96, 0x8E) : RGB(0x5A, 0x5B, 0x62), shadow = silver ? RGB(0x6E, 0x6A, 0x62) : RGB(0x00, 0x00, 0x00);
 		if (on) { side = silver ? RGB(0x8A, 0x86, 0x7E) : RGB(0x8C, 0x8D, 0x93); }
 		icon_float(home_icon(i), cx + 40, cy + ch / 2 - 2, on, face, side, shadow);
