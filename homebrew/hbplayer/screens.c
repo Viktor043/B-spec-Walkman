@@ -153,13 +153,13 @@ static int dm_status_row(const char *left)
 	if (tm) snprintf(clk, sizeof clk, "%02d:%02d", tm->tm_hour, tm->tm_min);
 	int c = DM_W - dm_w(clk);
 	dm_text(c, 0, clk, DM_W);
-	if (ui_st.batt >= 0) {	/* battery 12 x 5 with a nub: Sony's four stages, three solid bars inside the outline, then empty */
-		int bx = c - 16;
-		for (int x = 0; x < 12; x++) { dm_dot(bx + x, 0); dm_dot(bx + x, 4); }
-		for (int y = 0; y < 5; y++) { dm_dot(bx, y); dm_dot(bx + 11, y); }
+	if (ui_st.batt >= 0) {	/* Sony's battery, no outline: three solid blocks (3 x 5 dots, 1 apart) and the terminal; an empty
+		 * block keeps only its bottom row, so the four stages read as 3, 2, 1 and none */
+		int bx = c - 16, bars = batt_bars(ui_st.batt);
+		for (int i = 0; i < 3; i++)
+			for (int x = 0; x < 3; x++)
+				for (int y = i < bars ? 0 : 4; y < 5; y++) dm_dot(bx + i * 4 + x, y);
 		dm_dot(bx + 12, 1); dm_dot(bx + 12, 2); dm_dot(bx + 12, 3);
-		int bars = batt_bars(ui_st.batt);
-		for (int i = 0; i < bars; i++) for (int y = 1; y <= 3; y++) { dm_dot(bx + 2 + i * 3, y); dm_dot(bx + 3 + i * 3, y); }	/* 2 x 3 dots each, 1 apart */
 		c = bx - 2;
 		if (ui_st.charging) c = dm_text(c - 6, 0, "+", DM_W) - 8;
 	}
@@ -697,17 +697,59 @@ const int home_order_n = 6;
 #define HOME_RH 36	/* six rows, the block (with RESUME above it) centred between the top and the strip */
 #define HOME_Y0 (TITLE_H + 1 + (BOTTOM_Y - TITLE_H - 1 - home_order_n * HOME_RH) / 2)
 static void grid_caption_line(const char *s, int scroll, int ncase);
+static uint16_t lerp565(uint16_t a, uint16_t b, int t, int n)	/* a .. b, step t of n */
+{
+	if (n <= 0) return a;
+	int r = (a >> 11) + ((b >> 11) - (a >> 11)) * t / n, g = ((a >> 5) & 63) + (((b >> 5) & 63) - ((a >> 5) & 63)) * t / n,
+	    bl = (a & 31) + ((b & 31) - (a & 31)) * t / n;
+	return (uint16_t)(r << 11 | g << 5 | bl);
+}
+/* a rounded rectangle filled with a vertical gradient (the home tiles) */
+static void rrect_grad(int x, int y, int w, int h, int r, uint16_t c1, uint16_t c2)
+{
+	if (r * 2 > h) r = h / 2;
+	for (int j = 0; j < h; j++) {
+		int k = 0;
+		if (j < r || j >= h - r) {
+			int dy = j < r ? r - j : j - (h - r) + 1, dx = r;
+			while (dx > 0 && (dx - 1) * (dx - 1) + (dy - 1) * (dy - 1) >= r * r) dx--;
+			k = r - dx;
+		}
+		gfx_fill(x + k, y + j, w - 2 * k, 1, lerp565(c1, c2, j, h - 1));
+	}
+}
+/* the home's backdrop: a soft vertical gradient (lighter at the top), per look */
+static void home_backdrop(void)
+{
+	uint16_t top = ui_theme == 1 ? RGB(0xF8, 0xF6, 0xF1) : RGB(0x34, 0x35, 0x3A), bot = ui_theme == 1 ? RGB(0xCD, 0xC9, 0xC1) : RGB(0x0B, 0x0B, 0x0D);
+	for (int y = 0; y < BOTTOM_Y; y++) gfx_fill(0, y, W, 1, lerp565(top, bot, y, BOTTOM_Y - 1));
+}
+/* a raised tile: a soft shadow under it, a gradient face, a 1 px light edge on top; the icon casts a small shadow */
+static void home_plate(int x, int y, int w, int h, int on, int icon)
+{
+	int silver = ui_theme == 1;
+	uint16_t sh = silver ? RGB(0xA9, 0xA5, 0x9D) : RGB(0x02, 0x02, 0x03);
+	uint16_t f1 = on ? C_WHITE : silver ? RGB(0xFF, 0xFF, 0xFE) : RGB(0x45, 0x46, 0x4C);
+	uint16_t f2 = on ? lerp565(C_WHITE, silver ? C_BLACK : RGB(0x80, 0x80, 0x84), 3, 10) : silver ? RGB(0xE2, 0xDF, 0xD7) : RGB(0x22, 0x23, 0x27);
+	rrect(x + 1, y + 4, w, h, 10, lerp565(sh, silver ? RGB(0xCD, 0xC9, 0xC1) : RGB(0x0B, 0x0B, 0x0D), 4, 10), 1);	/* the outer, softer shadow */
+	rrect(x, y + 2, w, h, 10, sh, 1);
+	rrect_grad(x, y, w, h, 10, f1, f2);
+	gfx_fill(x + 8, y, w - 16, 1, on ? lerp565(C_WHITE, RGB(0xFF, 0xFF, 0xFF), 1, 2) : silver ? RGB(0xFF, 0xFF, 0xFF) : RGB(0x62, 0x63, 0x6A));	/* the light edge */
+	uint16_t ink = on ? C_BLACK : C_WHITE, ish = on ? lerp565(f2, C_BLACK, 3, 10) : silver ? RGB(0xC9, 0xC5, 0xBD) : RGB(0x10, 0x10, 0x12);
+	int ix = x + (w - SNRGY_ICON_BIG) / 2, iy = y + (h - SNRGY_ICON_BIG) / 2;
+	snrgy_icon_big_draw(icon, ix + 1, iy + 2, ish);
+	snrgy_icon_big_draw(icon, ix, iy, ink);
+}
 static void snrgy_home_grid(int sel, const char *nowline)
 {
-	bg_fill(0, 0, W, BOTTOM_Y, 0);
+	home_backdrop();
 	int tx = 12, w = gfx_text_w("Resume", 1), hy = 6;	/* RESUME as in the list: the header above the tiles */
 	if (ui_home_tab) rrect(tx - 7, hy, w + 14, 24, 6, ui_theme == 1 ? th_rule : C_WHITE, 1);
 	gfx_text(tx, hy + 1, "Resume", RGB(0xE2, 0x06, 0x13), 1);
 	int y0 = 38, ch = (BOTTOM_Y - GRID_CAP_H - y0) / 3;	/* 3 rows of 67 px x 80 */
 	for (int r = 0; r < 9; r++) {
 		int i = home_grid[r], cx = (r % 3) * 80, cy = y0 + (r / 3) * ch, on = !ui_home_tab && i == sel;
-		if (on) rrect(cx + 5, cy + 2, 70, ch - 4, 8, C_WHITE, 1);
-		snrgy_icon_big_draw(home_icon(i), cx + 20, cy + (ch - SNRGY_ICON_BIG) / 2, on ? C_BLACK : C_WHITE);
+		home_plate(cx + 8, cy + 3, 64, ch - 10, on, home_icon(i));
 		if (i == 1 && ui_pod_new > 0) { char n[8]; snprintf(n, sizeof n, "%d", ui_pod_new); gfx_text(cx + 74 - gfx_text_w(n, 1), cy + 3, n, on ? C_BLACK : C_GREY, 1); }
 	}
 	grid_caption_line(ui_home_tab ? "Resume" : home_name(sel), 0, 0);
@@ -717,7 +759,7 @@ static void snrgy_home_grid(int sel, const char *nowline)
 static void snrgy_home(int sel, const char *nowline)
 {
 	if (ui_grid_home) { snrgy_home_grid(sel, nowline); return; }
-	bg_fill(0, 0, W, BOTTOM_Y, 0);
+	home_backdrop();
 	/* the header: RESUME (what played last), reached with UP from the first row */
 	{
 		int tx = 12, w = gfx_text_w("Resume", 1), focus = ui_home_tab != 0;
@@ -900,17 +942,6 @@ static const char *grid_caption(const struct list_view *v, int i)
 	if (v->caption) { const char *c = v->caption(i); if (c && *c) return c; }
 	return v->label(i);
 }
-/* up to two initials of a name ("Tobu Tobu Girl" -> "TT"), for a tile without a picture */
-static void initials(const char *s, char *out)
-{
-	int n = 0, word = 0;
-	for (const unsigned char *p = (const unsigned char *)s; *p && n < 2; p++) {
-		int al = (*p >= 'A' && *p <= 'Z') || (*p >= 'a' && *p <= 'z') || (*p >= '0' && *p <= '9');
-		if (al && !word) out[n++] = (char)(*p >= 'a' && *p <= 'z' ? *p - 32 : *p);
-		word = al;
-	}
-	out[n] = 0;
-}
 static int grid_y0(void) { return GRID_ROWS >= 4 ? 0 : TITLE_H + (CAP_Y - TITLE_H - GRID_ROWS * GRID_CELL) / 2; }
 
 static void scr_grid(const struct list_view *v)
@@ -928,10 +959,9 @@ static void scr_grid(const struct list_view *v)
 		if (ic.w == GRID_TH && ic.h == GRID_TH) { gfx_blit(ic, x, y); continue; }
 		rrect(x, y, GRID_TH, GRID_TH, 4, i == v->sel ? th_paper : th_rule, 1);
 		const char *b = v->badge ? v->badge(i) : 0;
-		if (b && *b) {	/* no picture: the initials and the badge (GB, NES, TXT) */
-			char in[4]; initials(v->label(i), in);
-			gfx_text_center(x + GRID_TH / 2, y + 6, in, C_WHITE, 1);
-			gfx_text_center(x + GRID_TH / 2, y + 30, b, C_GREY, 1);
+		if (b && *b) {	/* no picture: the line icon (a gamepad, a book) over the badge (GB, NES, TXT) */
+			snrgy_icon_draw(v->badge_icon, x + (GRID_TH - SNRGY_ICON) / 2, y + 8, C_WHITE);
+			gfx_text_center(x + GRID_TH / 2, y + 31, b, C_GREY, 1);
 		} else snrgy_icon_draw(4, x + (GRID_TH - SNRGY_ICON) / 2, y + (GRID_TH - SNRGY_ICON) / 2, C_GREY);	/* a note: no cover (yet) */
 	}
 	if (v->n > GRID_N) {	/* a thin scrollbar by grid rows, in the right margin */

@@ -103,6 +103,8 @@ static struct img gthumb(int i) { struct img im = { GRID_TH, GRID_TH, gthumb_px 
 static struct img gthumb_books(int i) { struct img im = { GRID_TH, GRID_TH, gthumb_px + (size_t)((i + 5) % 16) * GRID_TH * GRID_TH }; if (i == 9) im.w = 0; return im; }
 static struct img gthumb_pods(int i) { struct img im = { GRID_TH, GRID_TH, gthumb_px + (size_t)((i * 3 + 2) % 16) * GRID_TH * GRID_TH }; return im; }
 static const char *badge_books(int i) { return i == 9 ? "TXT" : "EPUB"; }
+static uint16_t game_px[12][GRID_TH * GRID_TH]; static int game_ok[12];
+static struct img gthumb_games(int i) { struct img im = { 0, 0, 0 }; if (i < 12 && game_ok[i]) { im.w = im.h = GRID_TH; im.px = game_px[i]; } return im; }
 static const char *badge_games(int i) { return i < 8 ? "GB" : i < 10 ? "NES" : i < 11 ? "GBA" : "DOOM"; }
 static struct img ethumb(int i) { (void)i; struct img im = { EP_THUMB, EP_THUMB, ethumb_px }; return im; }
 static int epstate(int i) { return i < 2 ? 1 : i >= 3 ? 2 : 0; }
@@ -363,12 +365,18 @@ int main(int argc, char **argv)
 		static const char *bb[] = { "EPUB", "EPUB", "EPUB", "EPUB", "EPUB", "EPUB", "EPUB", "EPUB", "EPUB", "TXT" };
 		cur = bl; curv = bc;
 		struct list_view gb = { "Books", 10, 3, 0, lab, 0, 0, LI_NONE, 0, 0, gthumb_books, -1 };
-		gb.grid = 1; gb.ncase = 1; gb.caption = val; gb.badge = badge_books; scr_list(&gb); save("63_books_grid");
+		gb.grid = 1; gb.ncase = 1; gb.caption = val; gb.badge = badge_books; gb.badge_icon = TILE_ICON_BOOKS; scr_list(&gb); save("63_books_grid");
 		static const char *gl[] = { "Libbet and the Magic Floor", "Tobu Tobu Girl Deluxe", "2048", "Rex Runner", "Snake", "CrossConnect", "Geometrix", "Petris", "Thwaite", "Concentration Room", "uCity Advance", "freedoom1" };
 		static const char *gc[] = { "Libbet and the Magic Floor · GB", "Tobu Tobu Girl Deluxe · GB", "2048 · GB", "Rex Runner · GB", "Snake · GB", "CrossConnect · GB", "Geometrix · GB", "Petris · GB", "Thwaite · NES", "Concentration Room · NES", "uCity Advance · GBA", "freedoom1 · Doom" };
 		cur = gl; curv = gc;
-		struct list_view gg = { "Games", 12, 1, 0, lab, 0, 0, LI_NONE, 0, 0, 0, -1 };
-		gg.grid = 1; gg.ncase = 1; gg.caption = val; gg.badge = badge_games; scr_list(&gg); save("64_games_grid");
+		{	/* GAMEART = a folder with the games' JPEGs ("Name.jpg", NES/ GBA/ Doom/ subfolders): their title screens */
+			static const char *gf[] = { "Libbet and the Magic Floor", "Tobu Tobu Girl DX", "2048", "Rex Runner", "Snake", "CrossConnect", "Geometrix", "Petris", "NES/Thwaite", "NES/Concentration Room", "GBA/uCity Advance", "Doom/freedoom1" };
+			const char *ga = getenv("GAMEART");
+			for (int k = 0; k < 12; k++) { char pth[512]; snprintf(pth, sizeof pth, "%s/%s.jpg", ga ? ga : ".", gf[k]); game_ok[k] = ga && cover_decode_file(pth, game_px[k], GRID_TH); }
+		}
+		struct list_view gg = { "Games", 12, 1, 0, lab, 0, 0, LI_NONE, 0, 0, gthumb_games, -1 };
+		gg.grid = 1; gg.ncase = 1; gg.caption = val; gg.badge = badge_games; gg.badge_icon = TILE_ICON_GAMES; scr_list(&gg); save("64_games_grid");
+		gg.thumb = 0; scr_list(&gg); save("64b_games_grid_noart");
 		static const char *pl[] = { "The Weekly Signal", "History Hour", "Historias Breves", "Moby Dick (audiobook)", "The Hobbit", "Meditations" };
 		static const char *pc[] = { "The Weekly Signal · 2024", "History Hour · 2023", "Historias Breves · 2022", "Moby Dick (audiobook) · 2015", "The Hobbit · 2012", "Meditations · 2019" };
 		cur = pl; curv = pc;

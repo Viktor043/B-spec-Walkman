@@ -1077,7 +1077,7 @@ void books_menu(void)
 	struct list_view v = { "Books", nbooks, 0, 0, book_label, book_value, 0, LI_NONE, "No books. Copy EPUB or TXT files to the Books folder.", 0 };
 	v.ncase = 1;		/* book titles are single files: their own case, not the UI upper case */
 	v.option = opt_books;	/* text size, orientation, start this book over, list / grid (ctxopt.c) */
-	v.caption = book_caption; v.badge = book_badge;
+	v.caption = book_caption; v.badge = book_badge; v.badge_icon = TILE_ICON_BOOKS;
 	bmeta = calloc(nbooks ? nbooks : 1, sizeof *bmeta); bthumb = calloc(nbooks ? nbooks : 1, sizeof *bthumb); bstate = calloc(nbooks ? nbooks : 1, 1);
 	for (;;) {
 		v.n = nbooks;

@@ -1788,6 +1788,31 @@ static char game_kind[MAXITEMS];	/* 'g' Game Boy, 'n' NES, 'd' Doom */
 static const char *ga_label(int i) { return games[i].name; }
 static const char *ga_value(int i) { return game_kind[i] == 'n' ? "NES" : game_kind[i] == 'd' ? "Doom" : game_kind[i] == 'a' ? "GBA" : "GB"; }
 static const char *ga_caption(int i) { static char b[160]; snprintf(b, sizeof b, "%s · %s", games[i].name, ga_value(i)); return b; }
+/* grid view: a game's picture is a JPEG with its name next to it ("Thwaite.nes" -> "Thwaite.jpg"), e.g. its title screen */
+static uint16_t (*ga_tiles)[GRID_TH * GRID_TH];
+static signed char ga_tstate[MAXITEMS];	/* 0 not looked at, 1 picture, -1 none */
+static int ga_n;
+static int ga_pending(void)
+{
+	for (int j = 0; j < ga_n; j++) {
+		int i = (list_vis_top + j) % ga_n;
+		if (ga_tstate[i]) continue;
+		ga_tstate[i] = -1;
+		char jp[PATHLEN + 8]; snprintf(jp, sizeof jp, "%s", games[i].path);
+		char *dot = strrchr(jp, '.'), *sl = strrchr(jp, '/');
+		if (dot && (!sl || dot > sl)) *dot = 0;
+		strncat(jp, ".jpg", sizeof jp - strlen(jp) - 1);
+		if (ga_tiles && !access(jp, R_OK) && cover_decode_file(jp, ga_tiles[i], GRID_TH)) ga_tstate[i] = 1;
+		return 1;
+	}
+	return 0;
+}
+static struct img ga_thumb(int i)
+{
+	struct img im = { 0, 0, 0 };
+	if (ga_tiles && i < ga_n && ga_tstate[i] == 1) { im.w = im.h = GRID_TH; im.px = ga_tiles[i]; }
+	return im;
+}
 
 static int add_games(int n, const char *dir, const char *ext, char kind)
 {
@@ -1873,14 +1898,18 @@ static void games_menu(void)
 	struct list_view v = { "Games", n, 0, 0, ga_label, ga_value, 0, LI_NONE, "Copy games to H:\\Games (GB), Games\\GBA, Games\\NES, Games\\Doom", 0 };
 	v.ncase = 1;	/* game file names in their own case */
 	v.option = opt_games;
-	v.badge = ga_value; v.caption = ga_caption;	/* grid view: the system on the tile, "Name · NES" under the grid */
+	v.badge = ga_value; v.badge_icon = TILE_ICON_GAMES; v.caption = ga_caption;	/* grid view: "Name · NES" under the grid */
+	ga_n = n; memset(ga_tstate, 0, sizeof ga_tstate);
+	free(ga_tiles); ga_tiles = n ? calloc((size_t)n, sizeof *ga_tiles) : 0;
 	for (;;) {
 		v.grid = ui_grid_games;
+		v.thumb = v.grid ? ga_thumb : 0;
+		list_idle_hook = v.grid ? ga_pending : 0;
 		ui_grid_ctx = &ui_grid_games;
 		int s = list_run(&v);
-		ui_grid_ctx = 0;
+		ui_grid_ctx = 0; list_idle_hook = 0;
 		if (s == -2) continue;	/* Show as grid / list */
-		if (s < 0) return;
+		if (s < 0) { free(ga_tiles); ga_tiles = 0; return; }
 		char kind = game_kind[s];
 		const char *bin = kind == 'n' ? HB_BIN "/nes" : kind == 'd' ? HB_BIN "/doom" : kind == 'a' ? HB_BIN "/gba" : HB_BIN "/gnuboy";
 		const char *title = kind == 'n' ? "NES" : kind == 'd' ? "Doom" : kind == 'a' ? "Game Boy Advance" : "Game Boy";

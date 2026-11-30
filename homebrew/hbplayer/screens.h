@@ -55,8 +55,11 @@ struct list_view {
 	int cmp;			/* compact cover rows: a small cover + one line (no song counter), more albums per screen */
 	int ncase;			/* draw the row labels (and value) in their own case: content, not the UI's upper case */
 	const char *(*caption)(int);	/* grid view: the selected tile's line under the grid ("Album · Artist · 1994"); default label */
-	const char *(*badge)(int);	/* grid view: a tile without a picture shows this word (GB, NES, TXT) under its initials */
+	const char *(*badge)(int);	/* grid view: a tile without a picture shows badge_icon over this word (GB, NES, TXT) */
+	int badge_icon;			/* grid view: the line icon (snrgy_icons.h index) on a tile without a picture */
 };
+#define TILE_ICON_GAMES 5	/* snrgy_icons.h: the gamepad */
+#define TILE_ICON_BOOKS 13	/* snrgy_icons.h: the closed book */
 #define LIST_ROWS (ui_theme ? 8 : 9)
 #define LIST_Y0 32		/* y of the first row */
 #define LIST_ROW_H 28		/* row pitch (= height of the selection bar) */
@@ -67,12 +70,11 @@ struct list_view {
 #define CMP_ROW_H 46
 #define CMP_THUMB 40
 /* grid view (2026-11-30): 4 columns of 60 px cells (56 px tiles) fill the width; the caption strip under them shows the
- * selected tile in one line of the menu font, scrolling sideways when it is longer. GRID_ROWS 3 (chosen 2026-11-30):
- * the title bar stays above a 4x3 grid, so you still see which album list / decade / folder you are in; 4 = no title
- * bar, a 4x4 grid filling 240 px + the caption exactly (build with -DGRID_ROWS=4) */
+ * selected tile in one line of the menu font, scrolling sideways when it is longer. GRID_ROWS 4 (chosen on the device
+ * 2026-11-30): no title bar, a 4x4 grid fills 240 px + the caption exactly; 3 = a 4x3 grid under the title bar */
 #define GRID_COLS 4
 #ifndef GRID_ROWS
-#define GRID_ROWS 3
+#define GRID_ROWS 4
 #endif
 #define GRID_CELL 60
 #define GRID_TH 56
