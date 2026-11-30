@@ -45,6 +45,8 @@ int dl_percent(void) { return fake_pct; }
 
 static const char *outdir;
 static const char *song_at(int i);
+/* sample "now playing" for the site: NP_TITLE / NP_ARTIST / NP_LINE override it, BIGART = a raw RGB565 cover of PLAYER_ART_BIG px */
+static const char *envor(const char *k, const char *d) { const char *v = getenv(k); return v && *v ? v : d; }
 static void save(const char *name)
 {
 	char p[512]; snprintf(p, sizeof p, "%s/%s.rgb565", outdir, name);
@@ -132,7 +134,7 @@ int main(int argc, char **argv)
 	ui_pod_new = 3;
 	fr[4] = 0; scr_home(4, fr, 0); save("01_home_musica");
 	ui_home_tab = 2; scr_home(4, fr, 0); save("01b_home_reanudar"); ui_home_tab = 0;
-	ui_st.playing = 1; ui_st.np_title = "Northern Lights"; ui_st.np_artist = "The Lanterns";
+	ui_st.playing = 1; ui_st.np_title = envor("NP_TITLE", "Northern Lights"); ui_st.np_artist = envor("NP_ARTIST", "The Lanterns");
 	fr[4] = 8; fr[1] = 0; scr_home(1, fr, "Northern Lights"); save("02_home_audiolibros_sonando");
 	fr[1] = 4; fr[2] = 4; scr_home(2, fr, "Northern Lights"); save("03_home_animacion_mitad");
 	fr[1] = 8; fr[2] = 8; fr[6] = 0; scr_home(6, fr, "Northern Lights"); save("04_home_bluetooth");
@@ -192,14 +194,16 @@ int main(int argc, char **argv)
 	  struct list_view m = { "All songs", 12, 3, 0, lab, 0, 0, LI_TRACK, 0, 40, 0, -1 }; cur = many; scr_list(&m); save("07b_todas_marquee"); }
 
 	static uint16_t art[PLAYER_ART * PLAYER_ART];
-	struct player_view p = { "Songs", "Ghost of the Harbor", "The Lanterns - Lowlands (Deluxe Edition)", 2, 14, 71, 233, 0, 14, 20, 0, "", { 0, 0, 0 } };
+	struct player_view p = { "Songs", envor("NP_TITLE", "Ghost of the Harbor"), envor("NP_LINE", "The Lanterns - Lowlands (Deluxe Edition)"), 2, 14, 71, 233, 0, 14, 20, 0, "", { 0, 0, 0 } };
 	p.genre = "Alternative"; p.year = "2010";
 	if (argc > 3 && argv[3][0] && cover_load(argv[3], art, PLAYER_ART)) { p.art.w = p.art.h = PLAYER_ART; p.art.px = art; printf("cover ok\n"); }
 	p.qtitle = song_at; p.ntr = 7;	/* the queue under the cover (SNRGY) */
-	ui_st.np_title = "Ghost of the Harbor"; ui_st.np_artist = "The Lanterns"; ui_st.np_idx = 2; ui_st.np_n = 7; ui_st.np_sec = 71; ui_st.np_total = 233;
+	ui_st.np_title = envor("NP_TITLE", "Ghost of the Harbor"); ui_st.np_artist = envor("NP_ARTIST", "The Lanterns"); ui_st.np_idx = 2; ui_st.np_n = 7; ui_st.np_sec = 71; ui_st.np_total = 233;
 	static uint16_t big_art[PLAYER_ART_BIG * PLAYER_ART_BIG];	/* SNRGY: an invented gradient cover at the big size */
 	if (ui_theme) { for (int y = 0; y < PLAYER_ART_BIG; y++) for (int x = 0; x < PLAYER_ART_BIG; x++) { int d = (x - 150) * (x - 150) + (y - 90) * (y - 90); int t = d > 40000 ? 0 : 255 - d * 255 / 40000; big_art[y * PLAYER_ART_BIG + x] = RGB(40 + t * 3 / 4, 55 + t / 2, 72 + t / 6); }
-	  p.art.w = p.art.h = PLAYER_ART_BIG; p.art.px = big_art; }
+	  p.art.w = p.art.h = PLAYER_ART_BIG; p.art.px = big_art;
+	  FILE *bf = getenv("BIGART") ? fopen(getenv("BIGART"), "rb") : 0;
+	  if (bf) { if (fread(big_art, 2, PLAYER_ART_BIG * PLAYER_ART_BIG, bf) != PLAYER_ART_BIG * PLAYER_ART_BIG) printf("BIGART short\n"); fclose(bf); } }
 	scr_player(&p, 1); save("08_reproduciendo_musica");
 	{ struct img keep = p.art; p.art.w = 0; scr_player(&p, 1); save("08g_no_cover"); p.art = keep; }
 	scr_poweroff(); save("52_power_off");
@@ -260,7 +264,7 @@ int main(int argc, char **argv)
 	struct list_view g = { "Games", 5, 4, 0, lab, val, 0, LI_NONE, 0, 0, 0, -1 };
 	cur = games2; curv = games2_v; scr_list(&g); save("15_juegos");
 	/* lyrics view */
-	struct player_view lv = { "Songs", "Ghost of the Harbor", "The Lanterns - Lowlands", 2, 14, 71, 233, 0, 14, 20, 0, "", { 0, 0, 0 }, 100, 1, "lights across the water", "carry me home tonight", "down the long road, the long road" };
+	struct player_view lv = { "Songs", envor("NP_TITLE", "Ghost of the Harbor"), envor("NP_LINE", "The Lanterns - Lowlands"), 2, 14, 71, 233, 0, 14, 20, 0, "", { 0, 0, 0 }, 100, 1, "lights across the water", "carry me home tonight", "down the long road, the long road" };
 	scr_player(&lv, 1); save("08b_letras");
 	struct player_view bv = { "M. Ostberg - Stories of the Forest", "03 - The Flamingo Socks", "M. Ostberg - Stories of the Forest", 2, 8, 191, 647, 0, 14, 20, 0, "", { 0, 0, 0 }, 150, 0, 0, 0, 0 };
 	scr_player(&bv, 1); save("12b_audiolibro_1.5x");
