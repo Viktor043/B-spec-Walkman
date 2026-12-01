@@ -40,7 +40,7 @@ static const struct { const char *label, *text; } info_texts[] = {
 	{ "Big rows with covers", "Albums and audiobooks as big rows with the cover and a second line, instead of compact rows." },
 	{ "Book font", "The typeface of the books: Literata (made for reading on screens), Charis SIL (sturdy at small sizes) or Merriweather (bold and open)." },
 	{ "Home as grid", "The home screen as nine tiles (3 x 3) with the name of the selected one underneath, instead of a list." },
-	{ "Theme", "SNRGY silver (light) or SNRGY black (dark). Colours change at once, the music keeps playing." },
+	{ "Theme", "Light or Dark. Colours change at once, the music keeps playing." },
 	{ "Always-on display", "When the screen times out, the status strip at the top stays lit: time, battery and what is playing." },
 	{ "Always-on brightness", "How bright the strip stays when the always-on display is on. Lower lasts longer on battery." },
 	{ "Status strip", "Live: the strip scrolls long titles and refreshes every second. Calm: every 5 s and no scrolling, a bit kinder to the battery." },
@@ -336,7 +336,7 @@ static void about_screen(void)
 	if (*date) { gfx_text_center(W / 2, y, date, C_GREY, 1); y += 20; }
 	gfx_text_center(W / 2, y, fr, C_GREY, 1); y += 20;
 	gfx_text_center(W / 2, y, st, C_GREY, 1); y += 24;
-	gfx_text_center(W / 2, y, "© 2026 SNRGY Studios", C_WHITE, 1); y += 20;
+	gfx_text_center(W / 2, y, "© 2026 B-Spec contributors", C_WHITE, 1); y += 20;
 	gfx_text_center(W / 2, y, "License: GPL-2.0", C_GREY, 1); y += 20;
 	gfx_text_center(W / 2, y, "libmad · FAAD2 · Sonic", C_GREY, 1); y += 20;	/* each line under 208 px: 16 px margins */
 	gfx_text_center(W / 2, y, "lwIP · Mbed TLS", C_GREY, 1); y += 20;
@@ -397,9 +397,9 @@ static void screen_menu(void)
 		if (s == 0) { ui_brightness = ui_brightness >= 100 ? 20 : ui_brightness + 20; gfx_backlight(ui_brightness); }	/* the LCD has 5 real levels */
 		else if (s == 1) ui_dim_secs = ui_dim_secs >= 120 ? 15 : ui_dim_secs * 2;
 		else if (s == 2) ui_big_rows = !ui_big_rows;	/* albums and audiobooks: from the next time the list opens */
-		else if (s == 3) ui_grid_home = !ui_grid_home;	/* the SNRGY home: list or 3 x 3 tiles */
-		else if (s == 4) { ui_theme_set(ui_theme == 1 ? 2 : 1); scr_wall_changed(); }	/* SNRGY silver <-> SNRGY black */
-		else if (s == 5) ui_aod = !ui_aod;	/* the strip stays on when the screen times out (SNRGY looks) */
+		else if (s == 3) ui_grid_home = !ui_grid_home;	/* the B-Spec home: list or 3 x 3 tiles */
+		else if (s == 4) { ui_theme_set(ui_theme == 1 ? 2 : 1); scr_wall_changed(); }	/* Light <-> Dark */
+		else if (s == 5) ui_aod = !ui_aod;	/* the strip stays on when the screen times out (B-Spec looks) */
 		else if (s == 6) ui_aod_level = ui_aod_level >= 100 ? 20 : ui_aod_level + 20;
 		else if (s == 7) ui_strip_calm = !ui_strip_calm;
 		else if (s == 9) { ui_led = !ui_led; led_tick(); }
@@ -436,7 +436,7 @@ void settings_menu(void)
 		snprintf(items[5], 48, "Beep"); snprintf(values[5], 24, "%s", ui_beep ? "on" : "off");
 		snprintf(items[6], 48, "Sony Walkman: power saving"); snprintf(values[6], 24, "%s", access(SONY124, F_OK) ? "off" : "on");
 		snprintf(items[7], 48, "Switch to Sony's Walkman"); values[7][0] = 0;
-		snprintf(items[8], 48, "Power"); values[8][0] = 0;	/* 2026-11-13: moved here from the SNRGY home list */
+		snprintf(items[8], 48, "Power"); values[8][0] = 0;	/* 2026-11-13: moved here from the B-Spec home list */
 		snprintf(items[9], 48, "Reset everything"); values[9][0] = 0;
 		snprintf(items[10], 48, "About"); values[10][0] = 0;	/* Idioma removed 2026-11-13: English only */
 		for (int r = 0; r < 11; r++) if (!(hw_a91x && r == 2) && r != 3) {	/* no Bluetooth on the A91x; the alarm lives in Tools */ if (n != r) { memcpy(items[n], items[r], sizeof items[0]); memcpy(values[n], values[r], sizeof values[0]); } id[n++] = r; }
@@ -446,7 +446,7 @@ void settings_menu(void)
 		s = id[s];
 		if (s == 0) sound_menu(0);
 		else if (s == 1) screen_menu();
-		else if (s == 2) bt_menu();	/* moved here from the SNRGY home list (Sony's grid keeps its icon) */
+		else if (s == 2) bt_menu();	/* moved here from the B-Spec home list (Sony's grid keeps its icon) */
 		else if (s == 3) alarm_menu();
 		else if (s == 4) clock_menu();
 		else if (s == 5) { ui_beep = !ui_beep; settings_save(); beep(BEEP_ONE); }	/* turning it on beeps once, like Sony */

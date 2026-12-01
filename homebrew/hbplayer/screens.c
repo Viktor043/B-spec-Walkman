@@ -6,26 +6,26 @@
 int dl_active(void);
 int dl_percent(void);
 #include "../common/icons.h"
-#include "../common/snrgy_icons.h"
+#include "../common/bspec_icons.h"
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
 
 /* ---------- looks ----------
- * 0 Sony: Sony's textures and font. 1 / 2 SNRGY (the SNRGY E-PLAYER's UI, ~/snrgy-ereader-cad SNRGY_MASTER.md §10):
+ * 0 Sony: Sony's textures and font. 1 / 2 the B-Spec looks, Light and Dark (an e-reader UI's art direction):
  * paper #E9E6DF and ink #1E1E1E (silver) or the reverse (black), the squared font of tools/mkfont.py in capitals,
  * an inverted rounded selection, rules, chevrons, a capsule scrollbar, and the E-PLAYER's dot-matrix status display
  * as a strip on top. The screens keep Sony's geometry: the status bar (288..320) is drawn as that strip and gfx_rot
  * shows it on top of the LCD, the title and content 32 px lower. */
 int ui_theme;
-const char *const theme_names[THEME_COUNT] = { "Sony", "SNRGY silver", "SNRGY black" };
+const char *const theme_names[THEME_COUNT] = { "Sony", "Light", "Dark" };
 uint16_t ui_pal[4] = { RGB(255, 255, 255), 0, RGB(170, 170, 170), RGB(255, 150, 0) };
 static uint16_t th_paper, th_rule, th_surf, th_track, th_dot, th_dotoff, th_strip;
-#define SNRGY (ui_theme != 0)
+#define BSPEC (ui_theme != 0)
 void ui_theme_set(int t)
 {
-	ui_theme = t < 1 || t >= THEME_COUNT ? 1 : t;	/* 2026-11-13: SNRGY only (silver or black); the Sony look is retired */
+	ui_theme = t < 1 || t >= THEME_COUNT ? 1 : t;	/* 2026-11-13: B-Spec only (Light or Dark); the Sony look is retired */
 	if (ui_theme == 0) {
 		ui_pal[0] = RGB(255, 255, 255); ui_pal[1] = 0; ui_pal[2] = RGB(170, 170, 170); ui_pal[3] = RGB(255, 150, 0);
 	} else if (ui_theme == 1) {	/* silver: ink on paper */
@@ -36,8 +36,8 @@ void ui_theme_set(int t)
 		ui_pal[0] = RGB(0xE4, 0xE2, 0xDC); ui_pal[1] = th_paper; ui_pal[2] = RGB(0x7E, 0x7F, 0x82); ui_pal[3] = ui_pal[0];
 	}
 	th_strip = RGB(6, 6, 7); th_dot = RGB(0xF2, 0xF2, 0xF2); th_dotoff = RGB(0x18, 0x18, 0x1A);
-	gfx_face = gfx_caps = SNRGY;
-	gfx_rot = SNRGY ? H - 274 : 0;	/* the 46 px strip band on top */
+	gfx_face = gfx_caps = BSPEC;
+	gfx_rot = BSPEC ? H - 274 : 0;	/* the 46 px strip band on top */
 	gfx_invalidate();
 }
 
@@ -234,7 +234,7 @@ static void strip_line(char *line, size_t n)
 int scr_strip_scrolls(void)
 {
 	char line[160]; strip_line(line, sizeof line);
-	return SNRGY && !ui_strip_calm && !ui_aod_now && dm_w(line) > DM_W;
+	return BSPEC && !ui_strip_calm && !ui_aod_now && dm_w(line) > DM_W;
 }
 /* a long title scrolls at 10 dots a second, resting 2 s at the start of each pass */
 int scr_strip_marquee(double t)
@@ -322,8 +322,8 @@ static void strip_draw(int vol, int volmax)
 	for (int x = x0 + 2; x < x0 + 2 + fill; x++) for (int y = DM_R3 + 1; y <= DM_R3 + 3; y++) dm_dot(x, y);	/* just the line filling up, no frame */
 	dm_flush();
 }
-void scr_strip(void) { if (SNRGY) strip_draw(-1, 0); }
-int scr_page_bottom(void) { return SNRGY && ui_strip_compact ? H - STRIP_COMPACT_H : BOTTOM_Y; }
+void scr_strip(void) { if (BSPEC) strip_draw(-1, 0); }
+int scr_page_bottom(void) { return BSPEC && ui_strip_compact ? H - STRIP_COMPACT_H : BOTTOM_Y; }
 void scr_aod(void)
 {
 	gfx_fill(0, 0, W, BOTTOM_Y, 0);
@@ -384,7 +384,7 @@ static uint16_t bg_row(int y, int home)
 
 static void bg_fill(int x, int y, int w, int h, int home)
 {
-	if (SNRGY) { gfx_fill(x, y, w, h, th_paper); return; }
+	if (BSPEC) { gfx_fill(x, y, w, h, th_paper); return; }
 	bg_row(0, home);	/* (re)builds the tables */
 	if (ui_wall <= 0 || ui_wall >= WALL_COUNT) {
 		for (int j = y; j < y + h; j++) gfx_fill(x, j, w, 1, bg_row(j, home));
@@ -490,8 +490,8 @@ static void rbox(int x, int y, int w, int h, uint16_t c)
 	}
 }
 
-#define C_TRACK (SNRGY ? th_track : RGB(56, 60, 72))	/* empty part of the thin progress bars */
-#define C_SURF (SNRGY ? th_surf : RGB(28, 30, 36))	/* raised card */
+#define C_TRACK (BSPEC ? th_track : RGB(56, 60, 72))	/* empty part of the thin progress bars */
+#define C_SURF (BSPEC ? th_surf : RGB(28, 30, 36))	/* raised card */
 
 /* 4 px progress bar with rounded ends */
 static void pbar(int x, int y, int w, int pct, uint16_t fg)
@@ -523,7 +523,7 @@ static void text_outline(int x, int y, const char *s, uint16_t c, uint16_t o)
 
 static void title_bar(const char *title)
 {
-	if (SNRGY) {	/* the E-PLAYER's tab header: the title on the left, ink on paper */
+	if (BSPEC) {	/* the E-PLAYER's tab header: the title on the left, ink on paper */
 		gfx_fill(0, 0, W, TITLE_H, th_paper);
 		if (title && *title) gfx_text_clip(12, 3, title, RGB(0xE2, 0x06, 0x13), W - 24);	/* menu titles in Leica red, like RESUME */
 		return;
@@ -558,7 +558,7 @@ static int bb_no_dl;
 static void bottom_bar(int kind, const char *text, uint16_t tc)
 {
 	int y = BOTTOM_Y, iy = BOTTOM_Y + 5;
-	if (SNRGY) {	/* the dot-matrix strip: row 1 state / elapsed + battery + clock, row 2 what is playing (or the hint) */
+	if (BSPEC) {	/* the dot-matrix strip: row 1 state / elapsed + battery + clock, row 2 what is playing (or the hint) */
 		strip_hint[0] = 0;	/* the hint shows only while nothing plays (the song has that row) */
 		if (kind == BB_TEXT && text) snprintf(strip_hint, sizeof strip_hint, "%s", gfx_tr ? gfx_tr(text) : text);
 		else if (kind != BB_TIME && text) snprintf(strip_hint, sizeof strip_hint, "%s", text);
@@ -674,7 +674,7 @@ static void home_badge(int i)
 
 void scr_home_icon(int i, int frame)
 {
-	if (SNRGY) return;	/* no icon animation in the SNRGY list */
+	if (BSPEC) return;	/* no icon animation in the B-Spec list */
 	home_src_init();
 	if (i < 0 || i >= HOME_SLOTS || home_src[i] < 0) return;
 	home_cell(i, frame);
@@ -692,11 +692,11 @@ void scr_warm(void (*touch)(const void *p, long n))
 	for (int i = 0, n = gfx_tex_n(31); i < n; i++) { struct img t = gfx_tex(31, i); if (t.w) touch(t.px, (long)t.w * t.h); }	/* 8-bit digit masks */
 }
 
-/* SNRGY home: the nine places as a list (rows of 28 px fill the content exactly), line icons, chevrons */
-static void snrgy_icon_draw(int k, int x, int y, uint16_t c)
+/* B-Spec home: the nine places as a list (rows of 28 px fill the content exactly), line icons, chevrons */
+static void bspec_icon_draw(int k, int x, int y, uint16_t c)
 {
-	for (int j = 0; j < SNRGY_ICON; j++) for (int i = 0; i < SNRGY_ICON; i++) {
-		int a = snrgy_icon[k][j * SNRGY_ICON + i];
+	for (int j = 0; j < BSPEC_ICON; j++) for (int i = 0; i < BSPEC_ICON; i++) {
+		int a = bspec_icon[k][j * BSPEC_ICON + i];
 		if (!a) continue;
 		uint16_t *d = fb + (y + j) * W + x + i, q = *d;
 		int r = ((q >> 11) * (15 - a) + (c >> 11) * a) / 15, g = (((q >> 5) & 63) * (15 - a) + ((c >> 5) & 63) * a) / 15, b = ((q & 31) * (15 - a) + (c & 31) * a) / 15;
@@ -704,17 +704,17 @@ static void snrgy_icon_draw(int k, int x, int y, uint16_t c)
 	}
 }
 /* the same line icons at 40 px (the home grid) */
-static void snrgy_icon_big_draw(int k, int x, int y, uint16_t c)
+static void bspec_icon_big_draw(int k, int x, int y, uint16_t c)
 {
-	for (int j = 0; j < SNRGY_ICON_BIG; j++) for (int i = 0; i < SNRGY_ICON_BIG; i++) {
-		int a = snrgy_icon_big[k][j * SNRGY_ICON_BIG + i];
+	for (int j = 0; j < BSPEC_ICON_BIG; j++) for (int i = 0; i < BSPEC_ICON_BIG; i++) {
+		int a = bspec_icon_big[k][j * BSPEC_ICON_BIG + i];
 		if (!a) continue;
 		uint16_t *d = fb + (y + j) * W + x + i, q = *d;
 		int r = ((q >> 11) * (15 - a) + (c >> 11) * a) / 15, g = (((q >> 5) & 63) * (15 - a) + ((c >> 5) & 63) * a) / 15, b = ((q & 31) * (15 - a) + (c & 31) * a) / 15;
 		*d = (uint16_t)(r << 11 | g << 5 | b);
 	}
 }
-static int home_icon(int i) { return i == HOME_BOOKS ? SNRGY_ICON_BOOKS : i == HOME_TOOLS ? SNRGY_ICON_TOOLS : i == HOME_ALARM ? SNRGY_ICON_ALARM : i == HOME_CALC ? SNRGY_ICON_CALC : i; }
+static int home_icon(int i) { return i == HOME_BOOKS ? BSPEC_ICON_BOOKS : i == HOME_TOOLS ? BSPEC_ICON_TOOLS : i == HOME_ALARM ? BSPEC_ICON_ALARM : i == HOME_CALC ? BSPEC_ICON_CALC : i; }
 static const char *home_name(int i) { return i == HOME_BOOKS ? "Books" : i == HOME_TOOLS ? "Tools" : i == HOME_ALARM ? "Alarm" : i == HOME_CALC ? "Calculator" : home_labels[i]; }
 const int home_grid[9] = { 4, HOME_BOOKS, 1, 5, 0, HOME_ALARM, HOME_CALC, HOME_TOOLS, 8 };	/* Music Books Pods / Games Focus Alarm / Calculator Tools Settings */
 int ui_home_tab;	/* 0 the list, 2 RESUME (the header) */
@@ -769,7 +769,7 @@ static int icon3d_slot(int k)
 {
 	switch (k) {
 	case 0: return 0; case 1: return 1; case 4: return 2; case 5: return 3; case 8: return 4;
-	case SNRGY_ICON_BOOKS: return 5; case SNRGY_ICON_TOOLS: return 6; case SNRGY_ICON_ALARM: return 7; case SNRGY_ICON_CALC: return 8;
+	case BSPEC_ICON_BOOKS: return 5; case BSPEC_ICON_TOOLS: return 6; case BSPEC_ICON_ALARM: return 7; case BSPEC_ICON_CALC: return 8;
 	}
 	return -1;
 }
@@ -777,17 +777,17 @@ static void icon_float(int k, int cx, int cy, int on, int step, uint16_t face, u
 {	/* step 0..3: the selected icon's pulse (four slightly bigger renderings; the shadow widens with it) */
 	int sl = icon3d_slot(k);
 	if (sl < 0) return;
-	if (step < 0) step = 0; if (step > SNRGY_ICON3D_STEPS - 2) step = SNRGY_ICON3D_STEPS - 2;
-	const unsigned char *m = snrgy_icon3d[sl][on ? 1 + step : 0];
-	int lift = on ? 5 : 0, x0 = cx - SNRGY_ICON3D / 2, y0 = cy - SNRGY_ICON3D / 2 - lift;
+	if (step < 0) step = 0; if (step > BSPEC_ICON3D_STEPS - 2) step = BSPEC_ICON3D_STEPS - 2;
+	const unsigned char *m = bspec_icon3d[sl][on ? 1 + step : 0];
+	int lift = on ? 5 : 0, x0 = cx - BSPEC_ICON3D / 2, y0 = cy - BSPEC_ICON3D / 2 - lift;
 	int sw = on ? 13 + step : 12, shh = on ? 3 : 2, scy = cy + (on ? 22 : 20), amp = on ? 50 - step * 3 : 60;
 	for (int y = -shh; y <= shh; y++) for (int x = -sw; x <= sw; x++) {
 		int d = x * x * 256 / (sw * sw) + y * y * 256 / (shh * shh);
 		if (d < 256) px_blend(cx + x, scy + y, shadow, (256 - d) * (256 - d) / 256 * amp / 256);
 	}
 	(void)side;
-	for (int j = 0; j < SNRGY_ICON3D; j++) for (int i = 0; i < SNRGY_ICON3D; i++) {
-		int a = m[j * SNRGY_ICON3D + i] * 24;	/* 0..15 -> 0..360: steeper edges */
+	for (int j = 0; j < BSPEC_ICON3D; j++) for (int i = 0; i < BSPEC_ICON3D; i++) {
+		int a = m[j * BSPEC_ICON3D + i] * 24;	/* 0..15 -> 0..360: steeper edges */
 		if (a) px_blend(x0 + i, y0 + j, face, a > 255 ? 255 : a);
 	}
 }
@@ -814,7 +814,7 @@ void scr_home_pulse(int sel, int *rx, int *ry, int *rw, int *rh)
 		*rx = cx; *ry = cy; *rw = 80; *rh = HG_CH + 6;
 	}
 }
-static void snrgy_home_grid(int sel, const char *nowline)
+static void bspec_home_grid(int sel, const char *nowline)
 {
 	home_backdrop();
 	int tx = 12, w = gfx_text_w("Resume", 1), hy = 6;	/* RESUME as in the list: the header above the tiles */
@@ -825,9 +825,9 @@ static void snrgy_home_grid(int sel, const char *nowline)
 	bottom_bar(BB_NOTE, nowline, C_WHITE);
 }
 
-static void snrgy_home(int sel, const char *nowline)
+static void bspec_home(int sel, const char *nowline)
 {
-	if (ui_grid_home) { snrgy_home_grid(sel, nowline); return; }
+	if (ui_grid_home) { bspec_home_grid(sel, nowline); return; }
 	home_backdrop();
 	/* the header: RESUME (what played last), reached with UP from the first row */
 	{
@@ -842,7 +842,7 @@ static void snrgy_home(int sel, const char *nowline)
 		uint16_t fg = on ? C_BLACK : C_WHITE;
 		if (on) rrect(4, y, W - 8, HOME_RH - 1, 6, C_WHITE, 1);
 		else if (!next_on && r < home_order_n - 1) gfx_fill(10, y + HOME_RH - 1, W - 20, 1, th_rule);
-		snrgy_icon_draw(i == HOME_BOOKS ? SNRGY_ICON_BOOKS : i == HOME_TOOLS ? SNRGY_ICON_TOOLS : i, 12, y + (HOME_RH - 1 - SNRGY_ICON) / 2, fg);
+		bspec_icon_draw(i == HOME_BOOKS ? BSPEC_ICON_BOOKS : i == HOME_TOOLS ? BSPEC_ICON_TOOLS : i, 12, y + (HOME_RH - 1 - BSPEC_ICON) / 2, fg);
 		gfx_text_clip(42, y + (HOME_RH - 1 - LINE_H) / 2 + 1, i == HOME_BOOKS ? "Books" : i == HOME_TOOLS ? "Tools" : home_labels[i], fg, W - 62);
 		if (i == 2 && ui_pod_new > 0) { char n[8]; snprintf(n, sizeof n, "%d", ui_pod_new); gfx_text(W - 26 - gfx_text_w(n, 1), y + (HOME_RH - 1 - LINE_H) / 2 + 1, n, on ? C_BLACK : C_GREY, 1); }
 		chevron(W - 18, y + HOME_RH / 2 - 1, fg);
@@ -852,7 +852,7 @@ static void snrgy_home(int sel, const char *nowline)
 
 void scr_home(int sel, const int *frame, const char *nowline)
 {
-	if (SNRGY) { snrgy_home(sel, nowline); return; }
+	if (BSPEC) { bspec_home(sel, nowline); return; }
 	bg_fill(0, TITLE_H, W, BOTTOM_Y - TITLE_H, 1);
 	title_bar("Home");
 	for (int i = 0; i < HOME_SLOTS; i++) if (home_src[i] >= 0) { home_cell(i, frame[i]); home_badge(i); }
@@ -872,7 +872,7 @@ void scr_home(int sel, const int *frame, const char *nowline)
 
 static void panel(int x, int y, int w, int h)
 {
-	if (SNRGY) { rrect(x, y, w, h, 8, C_WHITE, 1); rrect(x + 2, y + 2, w - 4, h - 4, 6, th_paper, 1); return; }
+	if (BSPEC) { rrect(x, y, w, h, 8, C_WHITE, 1); rrect(x + 2, y + 2, w - 4, h - 4, 6, th_paper, 1); return; }
 	gfx_vgrad(x, y, w, h, RGB(66, 72, 86), RGB(26, 29, 37));
 	gfx_frame(x, y, w, h, RGB(176, 182, 192));
 	gfx_frame(x + 1, y + 1, w - 2, h - 2, RGB(20, 22, 28));
@@ -898,7 +898,7 @@ void scr_toast(const char *msg)
  * segment per step, lit ones orange 34/7, the rest grey 34/5, and the level in Sony's digits: "06") */
 void scr_volume(int vol, int volmax)
 {
-	if (SNRGY) { strip_draw(vol, volmax); return; }	/* in the strip's bottom row */
+	if (BSPEC) { strip_draw(vol, volmax); return; }	/* in the strip's bottom row */
 	int y = BOTTOM_Y, iy = BOTTOM_Y + 5;
 	gfx_vgrad(0, y, W, H - y, RGB(104, 114, 132), RGB(30, 35, 46));
 	gfx_fill(0, y, W, 1, RGB(150, 158, 172));
@@ -931,11 +931,11 @@ void scr_hold(void)
 static int row_tx(const struct list_view *v, int sel)
 {
 	if (v->thumb) return 36;
-	if (v->icon == LI_FOLDER || v->icon == LI_ARTIST) return SNRGY ? 32 : 28;
-	if (SNRGY) return 12;
+	if (v->icon == LI_FOLDER || v->icon == LI_ARTIST) return BSPEC ? 32 : 28;
+	if (BSPEC) return 12;
 	return sel ? 29 : 8;
 }
-static int snrgy_chev(const struct list_view *v) { return SNRGY && !v->big && !v->cmp && !v->ep && v->icon != LI_TRACK; }
+static int bspec_chev(const struct list_view *v) { return BSPEC && !v->big && !v->cmp && !v->ep && v->icon != LI_TRACK; }
 
 /* the width a right-aligned value is drawn in: its own width, capped so a long one (a full artist name in a mixed
  * song list) can never run left under the label. Longer than the cap is clipped with "..." */
@@ -951,7 +951,7 @@ static int row_val_w(const struct list_view *v, int i)
 static int row_right(const struct list_view *v, int i)
 {
 	int sb = v->n > lv_rows(v);	/* the scrollbar moves the chevron and the value 10 px left: the label ends before them */
-	int right = W - 10 - (snrgy_chev(v) ? (sb ? 28 : 18) : 0);
+	int right = W - 10 - (bspec_chev(v) ? (sb ? 28 : 18) : 0);
 	if (v->mark && v->mark(i)) right = W - 30;
 	int vw = row_val_w(v, i);
 	if (vw) right -= vw + 16;	/* the "..." keeps a clear gap to the value */
@@ -962,7 +962,7 @@ static void sel_bar_h(int y, int scrollbar, int h);
 static void sel_bar(int y, int scrollbar) { sel_bar_h(y, scrollbar, LIST_ROW_H); }
 static void sel_bar_h(int y, int scrollbar, int h)
 {
-	if (SNRGY) { rrect(4, y, (scrollbar ? W - 16 : W - 8), h - 1, 6, C_WHITE, 1); return; }
+	if (BSPEC) { rrect(4, y, (scrollbar ? W - 16 : W - 8), h - 1, 6, C_WHITE, 1); return; }
 	if (h != LIST_ROW_H) {	/* big rows: Sony's bar stretched to the height, scaled once */
 		static uint16_t big[2][W * BIG_ROW_H]; static struct img bi[2]; static int bh[2];
 		int k = !!scrollbar;
@@ -1029,9 +1029,9 @@ static void scr_grid(const struct list_view *v)
 		rrect(x, y, GRID_TH, GRID_TH, 4, i == v->sel ? th_paper : th_rule, 1);
 		const char *b = v->badge ? v->badge(i) : 0;
 		if (b && *b) {	/* no picture: the line icon (a gamepad, a book) over the badge (GB, NES, TXT) */
-			snrgy_icon_draw(v->badge_icon, x + (GRID_TH - SNRGY_ICON) / 2, y + 8, C_WHITE);
+			bspec_icon_draw(v->badge_icon, x + (GRID_TH - BSPEC_ICON) / 2, y + 8, C_WHITE);
 			gfx_text_center(x + GRID_TH / 2, y + 31, b, C_GREY, 1);
-		} else snrgy_icon_draw(4, x + (GRID_TH - SNRGY_ICON) / 2, y + (GRID_TH - SNRGY_ICON) / 2, C_GREY);	/* a note: no cover (yet) */
+		} else bspec_icon_draw(4, x + (GRID_TH - BSPEC_ICON) / 2, y + (GRID_TH - BSPEC_ICON) / 2, C_GREY);	/* a note: no cover (yet) */
 	}
 	if (v->n > GRID_N) {	/* a thin scrollbar by grid rows, in the right margin */
 		int rows = (v->n + GRID_COLS - 1) / GRID_COLS, hh = GRID_ROWS * GRID_CELL - 4, th = hh * GRID_ROWS / rows;
@@ -1080,7 +1080,7 @@ void scr_list(const struct list_view *v)
 			const char *val = v->value ? v->value(i) : 0;
 			int right = W - (sb ? 14 : 8), tx = 4 + th + (v->ep ? 6 : 8);
 			if (v->mark && v->mark(i)) { blit_mask(gfx_tex(T_ARROW), W - 30, y + (v->ep ? 16 : 22), sel ? C_BLACK : C_GREEN); right = W - 34; }
-			uint16_t tc = st == 2 && !sel ? RGB(120, 124, 132) : fg, vc = sel ? (SNRGY ? C_GREY : RGB(60, 40, 0)) : st == 2 ? RGB(100, 104, 112) : C_GREY;
+			uint16_t tc = st == 2 && !sel ? RGB(120, 124, 132) : fg, vc = sel ? (BSPEC ? C_GREY : RGB(60, 40, 0)) : st == 2 ? RGB(100, 104, 112) : C_GREY;
 			int y1 = v->ep ? y + 3 : y + 10, y2 = v->ep ? y + 25 : y + 34;
 			if (val && *val) {
 				gfx_text_clip(tx, y1, v->label(i), tc, right - tx);
@@ -1098,19 +1098,19 @@ void scr_list(const struct list_view *v)
 			else { gfx_fill(4, y + 1, 26, 26, sel ? RGB(200, 120, 0) : RGB(46, 50, 60)); blit_mask(gfx_tex(T_NOTE), 8, y + 5, sel ? C_BLACK : C_GREY); }
 		} else if (v->icon == LI_ARTIST) draw_person(6, y + 5, fg);
 		else if (v->icon == LI_FOLDER) blit_mask(gfx_tex(T_FOLDER), 6, y + 5, fg);
-		else if (sel && !SNRGY) blit_mask(gfx_tex(T_PLAYBOX), 6, y + 5, C_BLACK);
+		else if (sel && !BSPEC) blit_mask(gfx_tex(T_PLAYBOX), 6, y + 5, C_BLACK);
 		int tx = row_tx(v, sel), right = row_right(v, i);
-		if (SNRGY) {	/* rules between rows (not next to the selection), a chevron where the row opens something */
+		if (BSPEC) {	/* rules between rows (not next to the selection), a chevron where the row opens something */
 			if (!sel && i + 1 != v->sel && r < rows - 1 && i < v->n - 1) gfx_fill(10, y + rh - 1, W - (sb ? 30 : 20), 1, th_rule);
-			if (snrgy_chev(v)) chevron(W - (sb ? 28 : 18), y + rh / 2 - 1, fg);
+			if (bspec_chev(v)) chevron(W - (sb ? 28 : 18), y + rh / 2 - 1, fg);
 		}
 		if (v->mark && v->mark(i)) blit_mask(gfx_tex(T_ARROW), W - 28, y + 5, sel ? C_BLACK : C_GREEN);
 		if (v->value) {
 			const char *val = v->value(i);
 			int vw = row_val_w(v, i);
 			if (val && *val && vw) {
-				int vr = v->mark && v->mark(i) ? W - 30 : W - 10 - (snrgy_chev(v) ? (sb ? 28 : 18) : 0);
-				gfx_text_clip(vr - vw, y + 3, val, sel ? C_BLACK : SNRGY ? C_GREY : C_ORANGE, vw);
+				int vr = v->mark && v->mark(i) ? W - 30 : W - 10 - (bspec_chev(v) ? (sb ? 28 : 18) : 0);
+				gfx_text_clip(vr - vw, y + 3, val, sel ? C_BLACK : BSPEC ? C_GREY : C_ORANGE, vw);
 			}
 		}
 		const char *lb = v->label(i);
@@ -1130,7 +1130,7 @@ void scr_list(const struct list_view *v)
 		int y0 = LIST_Y0, hh = rows * rh;
 		int th = hh * rows / v->n, ty = y0 + (hh - th) * v->top / (v->n - rows);
 		if (th < 10) th = 10;
-		if (SNRGY) { rrect(W - 9, y0, 6, hh, 3, C_WHITE, 0); rrect(W - 8, ty + 1, 4, th - 2, 2, C_WHITE, 1); gfx_caps = saved_caps; return; }
+		if (BSPEC) { rrect(W - 9, y0, 6, hh, 3, C_WHITE, 0); rrect(W - 8, ty + 1, 4, th - 2, 2, C_WHITE, 1); gfx_caps = saved_caps; return; }
 		gfx_fill(W - 5, y0, 3, hh, RGB(50, 56, 70));
 		gfx_vgrad(W - 5, ty, 3, th, RGB(190, 220, 255), RGB(110, 160, 230));
 	}
@@ -1208,16 +1208,16 @@ static void info_line(int y, struct img ic, const char *s)
 	gfx_text_clip(24, y, s, C_WHITE, W - 30);
 }
 
-/* SNRGY now playing: the cover across the width, the counter and play mode under it, then the queue (album or
+/* B-Spec now playing: the cover across the width, the counter and play mode under it, then the queue (album or
  * folder, in play order). One virtual column; while browsing (UP / DOWN) it scrolls to keep the cursor in view.
  * Time and progress are in the strip on top. */
 #define SP_ROW ((12 + PLAYER_ART_BIG + BOTTOM_Y) / 2)	/* the centre line of the control row between the cover and the fold */
 #define SP_LIST BOTTOM_Y			/* the first queue row: just under the fold */
 static void icon_x4(int k, int cx, int cy, uint16_t c)	/* a line icon at 4x (the cover placeholder) */
 {
-	int s = SNRGY_ICON * 4, x0 = cx - s / 2, y0 = cy - s / 2;
+	int s = BSPEC_ICON * 4, x0 = cx - s / 2, y0 = cy - s / 2;
 	for (int j = 0; j < s; j++) for (int i = 0; i < s; i++) {
-		int a = snrgy_icon[k][(j / 4) * SNRGY_ICON + i / 4];
+		int a = bspec_icon[k][(j / 4) * BSPEC_ICON + i / 4];
 		if (a > 6) gfx_fill(x0 + i, y0 + j, 1, 1, c);
 	}
 }
@@ -1311,13 +1311,13 @@ static void note_square(int x0, int y0, int s)
 	}
 	int ns = 129, nx = x0 + (s - ns) / 2, ny = y0 + (s - ns) / 2;	/* the note's box, centred (15 % smaller than 152) */
 	for (int j = 1; j < s; j += 4) for (int i = 1; i < s; i += 4) {
-		int u = (x0 + i - nx) * SNRGY_NOTE_BIG / ns, v = (y0 + j - ny) * SNRGY_NOTE_BIG / ns;
-		if (u < 0 || v < 0 || u >= SNRGY_NOTE_BIG || v >= SNRGY_NOTE_BIG || snrgy_note_big[v * SNRGY_NOTE_BIG + u] < 8) continue;
+		int u = (x0 + i - nx) * BSPEC_NOTE_BIG / ns, v = (y0 + j - ny) * BSPEC_NOTE_BIG / ns;
+		if (u < 0 || v < 0 || u >= BSPEC_NOTE_BIG || v >= BSPEC_NOTE_BIG || bspec_note_big[v * BSPEC_NOTE_BIG + u] < 8) continue;
 		int y = y0 + j;
 		if (y >= 0 && y + 1 < BOTTOM_Y) gfx_fill(x0 + i, y, 2, 2, RGB(0xE2, 0x06, 0x13));
 	}
 }
-static void snrgy_player(const struct player_view *v)
+static void bspec_player(const struct player_view *v)
 {
 	int n = v->ntr, off = 0, rh = LIST_ROW_H;
 	if (v->browsing && v->qtitle) {	/* keep the cursor row in the middle of the view */
@@ -1350,10 +1350,10 @@ static void snrgy_player(const struct player_view *v)
 		transport(ry, v->paused, v->press_btn, v->press_scale ? v->press_scale : 1000);
 		if (!v->meta) {	/* music: in order / shuffle / repeat all / repeat one (shuffle + repeat: both icons) */
 			int m = v->shuffle ? 1 : v->repeat == 1 ? 2 : v->repeat == 2 ? 3 : 0;
-			snrgy_icon_draw(SNRGY_ICON_MODE + m, 8, ry - SNRGY_ICON / 2, C_GREY);	/* the same grey as previous / next */
-			if (v->shuffle && v->repeat) snrgy_icon_draw(SNRGY_ICON_MODE + 1 + v->repeat, 8 + SNRGY_ICON + 4, ry - SNRGY_ICON / 2, C_GREY);
+			bspec_icon_draw(BSPEC_ICON_MODE + m, 8, ry - BSPEC_ICON / 2, C_GREY);	/* the same grey as previous / next */
+			if (v->shuffle && v->repeat) bspec_icon_draw(BSPEC_ICON_MODE + 1 + v->repeat, 8 + BSPEC_ICON + 4, ry - BSPEC_ICON / 2, C_GREY);
 		}
-		if (n > 1 && v->qtitle) snrgy_icon_draw(SNRGY_ICON_LISTDOWN, W - 8 - SNRGY_ICON, ry - SNRGY_ICON / 2, RGB(0xE2, 0x06, 0x13));
+		if (n > 1 && v->qtitle) bspec_icon_draw(BSPEC_ICON_LISTDOWN, W - 8 - BSPEC_ICON, ry - BSPEC_ICON / 2, RGB(0xE2, 0x06, 0x13));
 	}
 	for (int i = 0; i < n && v->qtitle; i++) {
 		int y = SP_LIST + i * rh - off;
@@ -1371,7 +1371,7 @@ static void snrgy_player(const struct player_view *v)
 
 void scr_player(const struct player_view *v, int full)
 {
-	if (SNRGY) { snrgy_player(v); return; }
+	if (BSPEC) { bspec_player(v); return; }
 	char b[64], t1[16];
 	int dy = 0;
 	if (full) {
@@ -1391,11 +1391,11 @@ void scr_player(const struct player_view *v, int full)
 			static uint16_t ph[PLAYER_ART * PLAYER_ART];
 			static struct img ph_img;	/* the placeholder, scaled once */
 			if (!art.w) { if (!ph_img.w) ph_img = gfx_scaled(gfx_tex(T_ART), PLAYER_ART, PLAYER_ART, ph); art = ph_img; }
-			if (art.w) { gfx_blit(art, 6, 56 + dy); if (!SNRGY) gfx_frame(5, 55 + dy, art.w + 2, art.h + 2, RGB(70, 76, 90)); }
+			if (art.w) { gfx_blit(art, 6, 56 + dy); if (!BSPEC) gfx_frame(5, 55 + dy, art.w + 2, art.h + 2, RGB(70, 76, 90)); }
 			gfx_digits(W - 8 - gfx_digits_w(idx), 56 + dy + PLAYER_ART - 20, idx, C_WHITE);	/* "3/14" in Sony's digits */
 		}
 		int ys = 173 + dy;
-		gfx_fill(0, ys, W, 1, SNRGY ? th_rule : RGB(150, 156, 168));
+		gfx_fill(0, ys, W, 1, BSPEC ? th_rule : RGB(150, 156, 168));
 		/* artist / album (music: sub = "artist - album"), else the folder; then the podcast chapter */
 		const char *sub = v->sub ? v->sub : "", *dash = strstr(sub, " - ");
 		int y = ys + 4, maxy = P_STRIP - 20;
@@ -1498,7 +1498,7 @@ static void text_bold_center(int cx, int y, const char *s, uint16_t c)	/* faux b
 void scr_calc(const struct calc_view *v)
 {
 	scr_screen(v->sci ? "Scientific" : "Calculator");
-	const uint16_t red = SNRGY ? RGB(0xE2, 0x06, 0x13) : C_ORANGE, orange = RGB(0xF2, 0x84, 0x1E), orange_dk = RGB(0xC4, 0x5E, 0x08);
+	const uint16_t red = BSPEC ? RGB(0xE2, 0x06, 0x13) : C_ORANGE, orange = RGB(0xF2, 0x84, 0x1E), orange_dk = RGB(0xC4, 0x5E, 0x08);
 	int rows = v->sci ? 7 : 5, cols = v->sci ? 5 : 4;
 	const char *const *keys = v->sci ? calc_keys_sci : calc_keys_basic;
 	int ey = v->sci ? 30 : 34;
@@ -1514,7 +1514,7 @@ void scr_calc(const struct calc_view *v)
 		const char *k = keys[i];
 		if (v->sci && !strcmp(k, "DEG")) k = v->deg ? "DEG" : "RAD";
 		int eq = !strcmp(k, "=");
-		uint16_t bg = eq ? (on ? orange_dk : orange) : on ? C_WHITE : SNRGY ? th_surf : C_SURF;
+		uint16_t bg = eq ? (on ? orange_dk : orange) : on ? C_WHITE : BSPEC ? th_surf : C_SURF;
 		rrect(x + 2, y + 2, cw - 4, ch - 4, 6, bg, 1);
 		if (eq && on) rrect(x + 2, y + 2, cw - 4, ch - 4, 6, C_WHITE, 0);	/* the cursor on "=": an ink ring */
 		uint16_t c = eq ? RGB(255, 255, 255) : on ? C_BLACK : calc_is_op(k) || !strcmp(k, "C") ? red : calc_is_fn(k) ? C_GREY : C_WHITE;
@@ -1558,7 +1558,7 @@ void scr_info(const char *label, const char *text)
 	int n = gfx_text_wrap(46, ly, label, C_WHITE, W - 46 - 16, 2, 22);
 	int ry = ly + (n > 1 ? n : 1) * 22 + 6;
 	if (ry < cy + 18) ry = cy + 18;
-	gfx_fill(16, ry, W - 32, 1, SNRGY ? th_rule : C_DARK);
+	gfx_fill(16, ry, W - 32, 1, BSPEC ? th_rule : C_DARK);
 	gfx_text_wrap(16, ry + 10, text, C_GREY, W - 32, (BOTTOM_Y - 4 - ry - 10) / 21, 21);
 }
 
@@ -1650,7 +1650,7 @@ int scr_downloads(const char *header, const char *sub, int active, int reading, 
 
 /* 2026-11-13: start-up and power-off are black with the WALKMAN logo alone. The logo is cut from Sony's splash
  * (x 61-178, y 119-180) keeping only its white core (the smallest channel, as grey), so the blue glow and the blue
- * gradient are gone. Drawn in screen rows: the SNRGY looks shift the frame by gfx_rot. */
+ * gradient are gone. Drawn in screen rows: the B-Spec looks shift the frame by gfx_rot. */
 static int srow(int sy) { return (sy - gfx_rot + H) % H; }
 
 void scr_splash(const char *line)
@@ -1685,7 +1685,7 @@ static void big_digits(int cx, int y, const char *s)
 	int x = cx - w / 2;
 	for (const char *p = s; *p; p++) {
 		struct img d = *p == ':' ? gfx_tex(30, 12) : gfx_tex(30, 1 + (*p - '0'));
-		if (d.w && !SNRGY) blit_max(d, x, y); else { char c[2] = { *p, 0 }; gfx_text(x, y, c, C_WHITE, 2); }
+		if (d.w && !BSPEC) blit_max(d, x, y); else { char c[2] = { *p, 0 }; gfx_text(x, y, c, C_WHITE, 2); }
 		x += *p == ':' ? 16 : 32;
 	}
 }
@@ -1694,8 +1694,8 @@ void scr_focus(const struct focus_view *v)
 {
 	background();
 	struct img ring = gfx_tex(T_RING);
-	int cy = SNRGY ? 120 : 128;	/* SNRGY: a 92 px ring (bottom 212), so the two lines below clear it and the bottom edge */
-	if (SNRGY) for (int t = 0; t < 1440; t++) { double q = t * 3.14159265 / 720; for (int r = 91; r <= 92; r++) gfx_fill(W / 2 + (int)lround(r * cos(q)), cy + (int)lround(r * sin(q)), 1, 1, C_WHITE); }
+	int cy = BSPEC ? 120 : 128;	/* B-Spec: a 92 px ring (bottom 212), so the two lines below clear it and the bottom edge */
+	if (BSPEC) for (int t = 0; t < 1440; t++) { double q = t * 3.14159265 / 720; for (int r = 91; r <= 92; r++) gfx_fill(W / 2 + (int)lround(r * cos(q)), cy + (int)lround(r * sin(q)), 1, 1, C_WHITE); }
 	else if (ring.w) blit_max(ring, 0, cy - ring.h / 2);
 	scr_status("Focus");
 	char b[16];
@@ -1752,8 +1752,8 @@ void scr_keyboard(const char *title, const char *text, const char *placeholder, 
 	title_bar(title);
 	bottom_bar(BB_TEXT, *text ? "BACK: delete" : "BACK: back", C_WHITE);
 	/* the text field: the end of the text is what matters while typing (a long one scrolls left) */
-	rbox(6, 35, W - 12, 30, SNRGY ? C_WHITE : RGB(150, 156, 168));
-	rbox(7, 36, W - 14, 28, SNRGY ? th_paper : RGB(22, 24, 30));
+	rbox(6, 35, W - 12, 30, BSPEC ? C_WHITE : RGB(150, 156, 168));
+	rbox(7, 36, W - 14, 28, BSPEC ? th_paper : RGB(22, 24, 30));
 	const char *t = text;
 	int maxw = W - 34;
 	while (*t && gfx_text_w(t, 1) > maxw) { t++; while ((*t & 0xC0) == 0x80) t++; }
@@ -1767,7 +1767,7 @@ void scr_keyboard(const char *title, const char *text, const char *placeholder, 
 		for (int i = 0; i < n; i++) {
 			int x = 1 + k[i].col * KB_W, y = KB_Y0 + r * KB_H, w = k[i].span * KB_W - 2, h = KB_H - 2, on = r == row && i == key;
 			const char *lb = k[i].ch;
-			uint16_t fg = C_WHITE, bg = SNRGY ? th_surf : r < 4 ? RGB(46, 50, 60) : RGB(34, 37, 46);
+			uint16_t fg = C_WHITE, bg = BSPEC ? th_surf : r < 4 ? RGB(46, 50, 60) : RGB(34, 37, 46);
 			switch (k[i].kind) {
 			case KB_SHIFT: lb = upper ? "abc" : "ABC"; fg = upper ? C_ORANGE : C_GREY; break;
 			case KB_MODE: lb = mode ? "abc" : "123"; fg = C_GREY; break;
@@ -1775,7 +1775,7 @@ void scr_keyboard(const char *title, const char *text, const char *placeholder, 
 			case KB_DEL: lb = "Delete"; fg = C_GREY; break;
 			case KB_OK: lb = ok_label ? ok_label : "OK"; fg = C_ORANGE; break;
 			}
-			if (on && SNRGY) { rrect(x, y, w, h, 5, C_WHITE, 1); fg = C_BLACK; }
+			if (on && BSPEC) { rrect(x, y, w, h, 5, C_WHITE, 1); fg = C_BLACK; }
 			else if (on) {	/* the selected key in Sony's orange, like a list's selection bar */
 				rbox(x, y, w, h, RGB(255, 170, 0));
 				gfx_vgrad(x + 2, y + 1, w - 4, h / 2, RGB(255, 222, 140), RGB(255, 186, 40));
@@ -1812,8 +1812,8 @@ void scr_pod_show(const char *name, const char *author, const char *info, struct
 
 void scr_page(const char *title)
 {
-	if (SNRGY) { bg_fill(0, 0, W, scr_page_bottom(), 0); return; }
+	if (BSPEC) { bg_fill(0, 0, W, scr_page_bottom(), 0); return; }
 	background(); title_bar(title);
 }
 void scr_page_status(const char *text) { bottom_bar(BB_TEXT, text, C_WHITE); }
-uint16_t scr_paper(void) { return SNRGY ? th_paper : 0; }	/* the page colour (landscape pages fill the whole screen) */
+uint16_t scr_paper(void) { return BSPEC ? th_paper : 0; }	/* the page colour (landscape pages fill the whole screen) */

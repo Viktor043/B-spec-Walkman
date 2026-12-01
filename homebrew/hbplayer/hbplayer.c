@@ -363,7 +363,7 @@ static int audio_period(void)
 
 /* waits for a key event. Meanwhile it keeps the background work going: podcast downloads (every ~10 ms) and the
  * audio engine (every ~20 ms; the buffer holds ~0.4 s), so no screen that waits for a key can starve the audio. */
-static void strip_tick(void)	/* SNRGY: the strip's scrolling title, ~10 steps a second */
+static void strip_tick(void)	/* B-Spec: the strip's scrolling title, ~10 steps a second */
 {
 	if (!ui_theme || !backlight_on || in_game || in_slide || ui_fullscreen || popup_active()) return;
 	if (scr_strip_marquee(now())) { scr_strip(); gfx_flip_rect(0, BOTTOM_Y, W, H - BOTTOM_Y); }
@@ -640,7 +640,7 @@ void idle_tick(int playing)
 	ui_st.bt = bt_connected();
 	ui_st.playing = eng_active() ? (eng_playing() ? 1 : 2) : 0;
 	np_update();
-	if (ui_theme && (backlight_on || ui_aod_now) && !in_game && !in_slide && !ui_fullscreen && !popup_active()) {	/* SNRGY: the strip's clock and bar stay live */
+	if (ui_theme && (backlight_on || ui_aod_now) && !in_game && !in_slide && !ui_fullscreen && !popup_active()) {	/* B-Spec: the strip's clock and bar stay live */
 		static int last_step = -1, last_min = -1;
 		time_t tt = time(0); struct tm *tm = localtime(&tt);
 		int m = tm ? tm->tm_min : 0, step = ui_strip_calm || ui_aod_now ? ui_st.np_sec / 5 : ui_st.np_sec;
@@ -695,7 +695,7 @@ static int change_volume(int k)
 
 int ui_volume_key(int k) { return change_volume(k); }	/* for screens with their own key loop (settings.c) */
 
-/* The playback strip as a focusable element (SNRGY): reached with UP from the first row of a list (strip.c idea,
+/* The playback strip as a focusable element (B-Spec): reached with UP from the first row of a list (strip.c idea,
  * 2026-11-22). The list stays on screen; a 1 px Leica-red outline marks the focus and the D-pad becomes transport.
  * Each transport press flashes the strip smoothly. DOWN or BACK (or 8 s idle) drops back to the list. */
 static void strip_focus_run(void)
@@ -809,7 +809,7 @@ int list_run(struct list_view *v)
 			if (v->sel >= v->top + lv_rows(v)) v->top = v->sel - lv_rows(v) + 1;
 		}
 		if (v->sel != last_sel) {
-			if (!ui_theme && !v->grid && last_sel >= 0 && v->top == old_top && backlight_on && held_code < 0 && abs(v->sel - last_sel) == 1) list_slide(v, last_sel, v->sel);	/* SNRGY: the pill jumps (a half-way frame showed it across two rows) */
+			if (!ui_theme && !v->grid && last_sel >= 0 && v->top == old_top && backlight_on && held_code < 0 && abs(v->sel - last_sel) == 1) list_slide(v, last_sel, v->sel);	/* B-Spec: the pill jumps (a half-way frame showed it across two rows) */
 			last_sel = v->sel; v->scroll = 0; t_sel = now(); redraw = 1; marquee_runs = 0;
 		}
 		int over = backlight_on && marquee_runs < 2 ? scr_list_overflow(v) : 0;
@@ -889,7 +889,7 @@ void set_lastfile(const char *path) { if (strcmp(lastfile, path)) { snprintf(las
 static void pos_load(void)
 {
 	char fn[PATHLEN + 16]; snprintf(fn, sizeof fn, "%s/pos.txt", statedir);
-	ui_theme_set(1);	/* SNRGY silver unless pos.txt says black */
+	ui_theme_set(1);	/* Light unless pos.txt says Dark */
 	ui_lang_set(1);	/* English only */
 	FILE *f = fopen(fn, "r");
 	if (!f) return;
@@ -1180,8 +1180,8 @@ void nowplaying_run(void)
 {
 	static uint16_t art_small[PLAYER_ART * PLAYER_ART], art_big[PLAYER_ART_BIG * PLAYER_ART_BIG];
 	uint16_t *art = ui_theme ? art_big : art_small;
-	int asz = ui_theme ? PLAYER_ART_BIG : PLAYER_ART;	/* SNRGY: the cover across the width */
-	int browsing = 0, cursor = 0;	/* SNRGY: UP / DOWN browse the queue under the cover */
+	int asz = ui_theme ? PLAYER_ART_BIG : PLAYER_ART;	/* B-Spec: the cover across the width */
+	int browsing = 0, cursor = 0;	/* B-Spec: UP / DOWN browse the queue under the cover */
 	double browse_t = 0;
 	struct player_view pv;
 	struct eng_info e;
@@ -1193,7 +1193,7 @@ void nowplaying_run(void)
 	int lr_key = -1, scrub = 0;
 	double lr_t = 0, scrub_pos = 0, scrub_t = 0;
 	char chapline[120];
-	/* SNRGY: a pressed transport button shrinks at once, stays down while held, then springs back. Counted in drawn
+	/* B-Spec: a pressed transport button shrinks at once, stays down while held, then springs back. Counted in drawn
 	 * frames (at least 2 pressed, then a spring stepped at most 35 ms a frame), so a slow frame (a new cover) never
 	 * swallows it; the cover is decoded only after it */
 	int press_btn = 0, press_held = 0, press_frames = 0; double press_phase = 0, press_last = 0;
@@ -2134,7 +2134,7 @@ static void home(void)
 	int sel = 4, redraw = 1;	/* Music, in the centre */
 	for (int i = 0; i < HOME_SLOTS; i++) home_frame[i] = 8;
 	if (lastfile[0] || eng_active()) sel = 3;	/* "Now playing": one press resumes where it was */
-	if (ui_theme) { ui_home_tab = sel == 3 ? 2 : 0; if (sel == 3) sel = 4; }	/* SNRGY: that is the RESUME tab */
+	if (ui_theme) { ui_home_tab = sel == 3 ? 2 : 0; if (sel == 3) sel = 4; }	/* B-Spec: that is the RESUME tab */
 	home_frame[sel] = 0;
 	ui_pod_new = dl_pending();
 	for (;;) {
@@ -2163,7 +2163,7 @@ static void home(void)
 			continue;
 		}
 		int ns = sel;
-		if (ui_theme && ui_grid_home && (k == K_UP || k == K_DOWN || k == K_LEFT || k == K_RIGHT)) {	/* SNRGY grid: RESUME above 3x3 tiles */
+		if (ui_theme && ui_grid_home && (k == K_UP || k == K_DOWN || k == K_LEFT || k == K_RIGHT)) {	/* B-Spec grid: RESUME above 3x3 tiles */
 			int pos = 0;
 			for (int r = 0; r < 9; r++) if (home_grid[r] == sel) pos = r;
 			if (ui_home_tab) {
@@ -2178,7 +2178,7 @@ static void home(void)
 			continue;
 		}
 		if (ui_theme && k == K_RIGHT) k = K_PLAY;	/* RIGHT or centre opens the row (2026-11-22: centre freed from playback; use the RESUME tab / the strip for transport) */
-		if (ui_theme && k != K_PLAY && (k == K_UP || k == K_DOWN || k == K_LEFT || k == K_RIGHT)) {	/* SNRGY: a list under two tabs */
+		if (ui_theme && k != K_PLAY && (k == K_UP || k == K_DOWN || k == K_LEFT || k == K_RIGHT)) {	/* B-Spec: a list under two tabs */
 			int pos = 0;
 			for (int r = 0; r < home_order_n; r++) if (home_order[r] == sel) pos = r;
 			/* one loop: RESUME, the rows, then RESUME again (UP from RESUME = the last row, DOWN from the last row = RESUME) */
@@ -2207,7 +2207,7 @@ static void home(void)
 			case 6: bt_menu(); break;
 			case 7: power_menu(); break;
 			case 8: settings_menu(); break;
-			case HOME_BOOKS: books_menu(); break;	/* SNRGY home only */
+			case HOME_BOOKS: books_menu(); break;	/* B-Spec home only */
 			case HOME_TOOLS: tools_menu(); break;
 			case HOME_ALARM: alarm_menu(); break;	/* home grid tiles */
 			case HOME_CALC: calc_run(); break;
@@ -2220,7 +2220,7 @@ static void home(void)
 		else if (k == K_OPTION) { display_off(); continue; }	/* the display off at once, the music goes on (power: OPTION held 4 s) */
 		else if (k == K_BT) { pending_slide = 1; bt_menu(); pending_slide = -1; redraw = 1; continue; }
 		else change_volume(k);
-		if (ns != sel && ui_theme) { sel = ns; redraw = 1; continue; }	/* SNRGY list: no icon animation */
+		if (ns != sel && ui_theme) { sel = ns; redraw = 1; continue; }	/* B-Spec list: no icon animation */
 		if (ns != sel) { home_animate(sel, ns); sel = ns; continue; }	/* the animation left the final frame on screen */
 		redraw = 1;
 	}

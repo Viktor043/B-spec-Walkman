@@ -5,7 +5,7 @@
 #define SCREENS_H
 #include "../common/gfx.h"
 
-/* look (Settings > Display > Theme): 0 Sony, 1 SNRGY silver, 2 SNRGY black. The four theme colours are variables:
+/* look (Settings > Display > Theme): 0 Sony, 1 Light, 2 Dark. The four theme colours are variables:
  * "white" = text, "black" = text on the selection, grey = secondary, "orange" = accent */
 #define THEME_COUNT 3
 extern int ui_theme;
@@ -23,7 +23,7 @@ void ui_theme_set(int t);	/* palette, font, layout rotation; the next frame is d
 
 /* layout: title bar [0, TITLE_H), content, bottom status bar [BOTTOM_Y, H) */
 #define TITLE_H 28
-#define BOTTOM_Y (ui_theme ? 274 : 288)	/* SNRGY: the 3-row status strip is 46 px (gfx_rot): 4 px of border above and below the dots */
+#define BOTTOM_Y (ui_theme ? 274 : 288)	/* B-Spec: the 3-row status strip is 46 px (gfx_rot): 4 px of border above and below the dots */
 
 /* playing: 0 idle, 1 playing, 2 paused. np_title / np_artist: what the bottom bar shows (0 = nothing) */
 struct ui_status { int batt, charging, bt, hold, playing; const char *np_title, *np_artist; int np_idx, np_n, np_sec, np_total, np_sleep, np_speed;
@@ -56,10 +56,10 @@ struct list_view {
 	int ncase;			/* draw the row labels (and value) in their own case: content, not the UI's upper case */
 	const char *(*caption)(int);	/* grid view: the selected tile's line under the grid ("Album · Artist · 1994"); default label */
 	const char *(*badge)(int);	/* grid view: a tile without a picture shows badge_icon over this word (GB, NES, TXT) */
-	int badge_icon;			/* grid view: the line icon (snrgy_icons.h index) on a tile without a picture */
+	int badge_icon;			/* grid view: the line icon (bspec_icons.h index) on a tile without a picture */
 };
-#define TILE_ICON_GAMES 5	/* snrgy_icons.h: the gamepad */
-#define TILE_ICON_BOOKS 13	/* snrgy_icons.h: the closed book */
+#define TILE_ICON_GAMES 5	/* bspec_icons.h: the gamepad */
+#define TILE_ICON_BOOKS 13	/* bspec_icons.h: the closed book */
 #define LIST_ROWS (ui_theme ? 8 : 9)
 #define LIST_Y0 32		/* y of the first row */
 #define LIST_ROW_H 28		/* row pitch (= height of the selection bar) */
@@ -111,10 +111,10 @@ struct player_view {
 	const char *year;		/* music: the album's year, on the line under the genre (0/"" = none) */
 	int meta;			/* podcasts / audiobooks: show, publication date, chapter or length (like the music lines) */
 	const char *date;		/* publication date ("25 jun 2026", "" = unknown) */
-	int shuffle, repeat;		/* SNRGY: the play mode shown under the cover (eng_shuffle, eng_repeat) */
-	int browsing, cursor;		/* SNRGY: the queue under the cover is being browsed; the highlighted row */
-	const char *(*qtitle)(int);	/* SNRGY: title of queue position i (0..ntr-1) */
-	int press_btn, press_scale;	/* SNRGY: a transport button being pressed (1 prev, 2 play, 3 next) and its scale x1000 */
+	int shuffle, repeat;		/* B-Spec: the play mode shown under the cover (eng_shuffle, eng_repeat) */
+	int browsing, cursor;		/* B-Spec: the queue under the cover is being browsed; the highlighted row */
+	const char *(*qtitle)(int);	/* B-Spec: title of queue position i (0..ntr-1) */
+	int press_btn, press_scale;	/* B-Spec: a transport button being pressed (1 prev, 2 play, 3 next) and its scale x1000 */
 };
 
 struct focus_view { int left, total, paused; const char *l1, *l2; };
@@ -139,27 +139,27 @@ void scr_player(const struct player_view *v, int full);
 void scr_strip(void);
 void scr_page(const char *title);	/* the reader's page: background (and Sony's title bar) */
 void scr_page_status(const char *text);
-uint16_t scr_paper(void);		/* the page colour */	/* the reader's status: the SNRGY strip with the reading lines, Sony's bar with text */
-#define HOME_BOOKS 9			/* SNRGY home: the Books row (not a Sony grid slot) */
-#define HOME_TOOLS 10			/* SNRGY home: Tools (Focus, Alarm, Calculator) */
-#define HOME_ALARM 11			/* SNRGY home grid: Alarm and Calculator get their own tiles (they stay in Tools too) */
+uint16_t scr_paper(void);		/* the page colour */	/* the reader's status: the B-Spec strip with the reading lines, Sony's bar with text */
+#define HOME_BOOKS 9			/* B-Spec home: the Books row (not a Sony grid slot) */
+#define HOME_TOOLS 10			/* B-Spec home: Tools (Focus, Alarm, Calculator) */
+#define HOME_ALARM 11			/* B-Spec home grid: Alarm and Calculator get their own tiles (they stay in Tools too) */
 #define HOME_CALC 12
-int scr_strip_marquee(double t);	/* SNRGY: advances the strip's scrolling title; 1 = it moved (redraw the band) */
-int scr_strip_scrolls(void);		/* SNRGY: the title is too long for the strip, so it scrolls */
-void scr_aod(void);			/* SNRGY always-on display: everything black but the strip */
+int scr_strip_marquee(double t);	/* B-Spec: advances the strip's scrolling title; 1 = it moved (redraw the band) */
+int scr_strip_scrolls(void);		/* B-Spec: the title is too long for the strip, so it scrolls */
+void scr_aod(void);			/* B-Spec always-on display: everything black but the strip */
 extern int ui_aod, ui_aod_now, ui_strip_calm, ui_aod_level;	/* + the always-on backlight (%, steps of 20: the LCD has 5 levels) */
 extern int ui_strip_focus;	/* the strip is the focused element (UP from a list's first row): a 1 px Leica-red outline */
-extern int ui_strip_flash;	/* 0..256: a transport press lightens the strip briefly to confirm the button */	/* settings: always-on display, strip refreshed every 5 s and still */		/* SNRGY: redraw the status strip (clock, progress) in the back buffer's status band */
-extern int ui_home_tab;		/* SNRGY home: 0 the list has the focus, 2 the RESUME header */
-extern const int home_order[];	/* SNRGY home: the slots in list order (no "Now playing": the RESUME tab is that) */
+extern int ui_strip_flash;	/* 0..256: a transport press lightens the strip briefly to confirm the button */	/* settings: always-on display, strip refreshed every 5 s and still */		/* B-Spec: redraw the status strip (clock, progress) in the back buffer's status band */
+extern int ui_home_tab;		/* B-Spec home: 0 the list has the focus, 2 the RESUME header */
+extern const int home_order[];	/* B-Spec home: the slots in list order (no "Now playing": the RESUME tab is that) */
 extern const int home_order_n;
-extern const int home_grid[9];	/* SNRGY home as a 3x3 grid: the slots in reading order */
+extern const int home_grid[9];	/* B-Spec home as a 3x3 grid: the slots in reading order */
 extern int ui_strip_compact;	/* the reader in portrait: the strip is one dot row (STRIP_COMPACT_H px, gfx_rot follows) */
 #define STRIP_COMPACT_H 18
 int scr_page_bottom(void);	/* the reader page's bottom row (the compact strip starts there) */
 extern int ui_home_pulse;	/* 0..3: the selected home tile's pulse step */
 void scr_home_pulse(int sel, int *rx, int *ry, int *rw, int *rh);	/* redraw just the selected tile (the pulse); the area to flip */
-#define PLAYER_ART_BIG 216	/* SNRGY player: the cover, 12 px from the sides and the top; one control row under it */
+#define PLAYER_ART_BIG 216	/* B-Spec player: the cover, 12 px from the sides and the top; one control row under it */
 int batt_bars(int pct);		/* the strip battery: Sony's four stages, 3 bars .. 0 */
 void scr_volume(int vol, int volmax);
 void scr_hold(void);

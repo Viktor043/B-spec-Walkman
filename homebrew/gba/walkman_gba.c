@@ -454,7 +454,7 @@ static void menu_draw(const char *const *items, int n, int sel, const char *note
 {
 	char info[64];
 	snprintf(info, sizeof info, "%d.%d fps", fps_shown10 / 10, fps_shown10 % 10);
-	game_menu_draw(items, n, sel, note, info);	/* SNRGY look (common/game_i18n.h) */
+	game_menu_draw(items, n, sel, note, info);	/* B-Spec look (common/game_i18n.h) */
 }
 
 static void game_menu(void)

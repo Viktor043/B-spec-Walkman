@@ -1,7 +1,7 @@
 /* reader.c: books for the player: EPUB (zip of XHTML; zlib's inflate, already linked for the podcasts) and plain
  * text, from /contents/Books. A chapter at a time: its XHTML becomes paragraphs of UTF-8 text, laid out in the
  * reader face (tools/mkfont.py --name book: a serif, 21 px lines), justified, one page = the lines that fit above
- * the status bar. The SNRGY strip shows the E-PLAYER's reading lines: chapter and page / book - author / progress
+ * the status bar. The B-Spec strip shows the E-PLAYER's reading lines: chapter and page / book - author / progress
  * and the reading time left. Positions and bookmarks: <statedir>/books.txt.
  *
  * Keys: DOWN next page, UP previous page, LEFT / RIGHT darker / brighter, PLAY portrait / landscape (the whole screen, no strip;
@@ -633,7 +633,7 @@ static int load_chapter(int i)
 
 /* landscape: as many lines as the 240 px page height holds with 3 px kept top and bottom, the block centred (one more
  * line at the small and medium sizes than the old fixed 10 / 4 px margins allowed) */
-/* portrait (SNRGY): the same, down to the compact strip: 14 lines at the medium size instead of 13 (2026-12-01) */
+/* portrait (B-Spec): the same, down to the compact strip: 14 lines at the medium size instead of 13 (2026-12-01) */
 static int rd_lines(void)
 {
 	if (ui_book_land) return (W - 6) / RD_LH;
@@ -696,7 +696,7 @@ static void draw_page(int page)
 	gfx_face = saved_face; gfx_caps = saved_caps;
 	gfx_landscape = 0;
 	if (ui_book_land) return;
-	/* the strip: CH 3 P 12/40 / book - author / 37% ---- 4H 12M; the compact one (portrait, SNRGY) only the page of
+	/* the strip: CH 3 P 12/40 / book - author / 37% ---- 4H 12M; the compact one (portrait, B-Spec) only the page of
 	 * the book: pages estimated from this chapter's bytes per page, so the count holds steady within a chapter */
 	int pct = book_pct(page);
 	long before = 0; for (int i = 0; i < cur_ch; i++) before += bk.ch[i].size;
@@ -796,7 +796,7 @@ static const char *reader_opt_label(int i)
  * turn of the orientation, 3 when the text size changed (lay the chapter out again); size and brightness change in
  * place (the menu stays) */
 static int reader_saved_rot;	/* the strip's rotation outside a landscape page: the menus use it */
-/* the screen for the orientation: landscape = the whole LCD (no strip); portrait = the compact one-row strip (SNRGY),
+/* the screen for the orientation: landscape = the whole LCD (no strip); portrait = the compact one-row strip (B-Spec),
  * the page gets the rest; outside the page (menus) the full strip */
 static void rd_screen(int page_on)
 {

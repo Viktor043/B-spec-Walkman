@@ -33,7 +33,7 @@ int gfx_open(void)
 	return 0;
 }
 
-/* gfx_rot: the LCD shows back-buffer row y at screen row (y + gfx_rot) % H. 0 = as drawn. The SNRGY themes use 32:
+/* gfx_rot: the LCD shows back-buffer row y at screen row (y + gfx_rot) % H. 0 = as drawn. The B-Spec themes use 32:
  * the screens keep drawing Sony's layout (title bar 0..28, content, status bar 288..320) and the status bar, drawn
  * as a dot-matrix strip, appears on top, the title and the content right under it. Only the copy to the LCD moves. */
 int gfx_rot;
@@ -451,7 +451,7 @@ static int fallback_glyph(unsigned cp, int x, int y, uint16_t col, int scale, in
 	return 8 * scale;
 }
 
-/* the SNRGY themes' font (common/ui_font.h from tools/mkfont.py, 4 bpp anti-aliased, Latin-1), when it was built
+/* the B-Spec themes' font (common/ui_font.h from tools/mkfont.py, 4 bpp anti-aliased, Latin-1), when it was built
  * in: gfx_face 1 draws with it, gfx_caps upper-cases. Code points it lacks fall back to Sony's font. */
 int gfx_face, gfx_caps;
 #define FONT_FIRST 32	/* both faces: code points 32..255 */
@@ -623,7 +623,7 @@ int gfx_text_wrap(int x, int y, const char *s, uint16_t c, int maxw, int lines, 
 
 /* 2026-11-13: black screen with the WALKMAN logo alone. Cut from Sony's splash (17,19: logo at x 61-178, y 119-180)
  * keeping only the white core (the smallest channel, as grey): the blue glow and gradient are gone. Screen rows
- * (gfx_rot applied), so it sits in the same place under the SNRGY looks. */
+ * (gfx_rot applied), so it sits in the same place under the B-Spec looks. */
 /* 2026-11-18: the logo in the PlayStation 2's blues, a metallic gradient down its height (deep blue, an ice-blue
  * band, the bright PS2 blue, deep again); l (0..255) is the logo's own shading */
 static uint16_t logo_gold(int l, int t)	/* t 0..255 from the logo's top to its bottom */

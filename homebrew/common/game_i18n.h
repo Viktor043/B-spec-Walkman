@@ -12,7 +12,7 @@ static void game_i18n_init(void)
 	gfx_tr = 0;	/* the menus are written in English (2026-11-17) */
 }
 
-/* the pause menu in the SNRGY black look (2026-11-13): no Sony textures (their status bar and orange bar), the
+/* the pause menu in the Dark look (2026-11-13): no Sony textures (their status bar and orange bar), the
  * player's font, a light rounded row for the selection. `info` (may be 0) is a grey line at the bottom. */
 #define GM_PAPER 0x18C3	/* #1A1B1D */
 #define GM_INK 0xE71B	/* #E4E2DC */

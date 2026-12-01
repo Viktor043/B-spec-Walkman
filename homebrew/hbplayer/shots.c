@@ -52,7 +52,7 @@ static void save(const char *name)
 	char p[512]; snprintf(p, sizeof p, "%s/%s.rgb565", outdir, name);
 	FILE *f = fopen(p, "wb"); if (!f) return;
 	static uint16_t out[W * H];
-	gfx_composed(out);	/* as the LCD shows it (the SNRGY looks move the status strip to the top) */
+	gfx_composed(out);	/* as the LCD shows it (the B-Spec looks move the status strip to the top) */
 	fwrite(out, 2, W * H, f); fclose(f);
 }
 
@@ -67,7 +67,7 @@ static const char *games[] = { "Libbet and the Magic Floor", "Tobu Tobu Girl", "
 static const char *set_l[] = { "Sound", "Display", "Bluetooth", "Date and time", "Beep", "Sony Walkman: power saving", "Switch to Sony's Walkman", "Power", "Reset everything", "About" };
 static const char *set_v[] = { "EQ off", "", "", "21:14", "off", "off", "", "", "", "" };
 static const char *disp_l[] = { "Brightness", "Screen off after", "Big rows with covers", "Theme", "Always-on display", "Always-on brightness", "Status strip", "Book text size" };
-static const char *disp_v[] = { "80%", "30 s", "off", "SNRGY silver", "on", "20%", "live", "medium" };
+static const char *disp_v[] = { "80%", "30 s", "off", "Light", "on", "20%", "live", "medium" };
 static const char *books_l[] = { "Pride and Prejudice - Jane Austen", "Moby Dick - Herman Melville", "The Time Machine - H. G. Wells", "Dracula - Bram Stoker", "Middlemarch - George Eliot", "The Odyssey - Homer", "Walden - Henry David Thoreau", "Emma - Jane Austen", "Persuasion - Jane Austen" };
 static const char *books_v[] = { "37%", "", "100%", "12%", "", "", "4%", "", "" };
 static char optl[8][48];
@@ -117,7 +117,7 @@ int main(int argc, char **argv)
 	gfx_open();
 	printf("res %d\n", gfx_load_res(argv[1]));
 	if (argc > 4 && !strcmp(argv[4], "en")) { ui_lang_set(1); gfx_tr = check_tr; }
-	if (argc > 5) ui_theme_set(atoi(argv[5]));	/* look: 0 Sony, 1 SNRGY silver, 2 SNRGY black */
+	if (argc > 5) ui_theme_set(atoi(argv[5]));	/* look: 0 Sony, 1 Light, 2 Dark */
 	ui_st.batt = 72;
 	if (getenv("COVERTEST")) {	/* image_fit on a file: the reader's cover page sizes */
 		FILE *f = fopen(getenv("COVERTEST"), "rb"); static unsigned char d[4 << 20]; size_t n = f ? fread(d, 1, sizeof d, f) : 0; if (f) fclose(f);
@@ -203,9 +203,9 @@ int main(int argc, char **argv)
 	struct player_view p = { "Songs", envor("NP_TITLE", "Ghost of the Harbor"), envor("NP_LINE", "The Lanterns - Lowlands (Deluxe Edition)"), 2, 14, 71, 233, 0, 14, 20, 0, "", { 0, 0, 0 } };
 	p.genre = "Alternative"; p.year = "2010";
 	if (argc > 3 && argv[3][0] && cover_load(argv[3], art, PLAYER_ART)) { p.art.w = p.art.h = PLAYER_ART; p.art.px = art; printf("cover ok\n"); }
-	p.qtitle = song_at; p.ntr = 7;	/* the queue under the cover (SNRGY) */
+	p.qtitle = song_at; p.ntr = 7;	/* the queue under the cover (B-Spec) */
 	ui_st.np_title = envor("NP_TITLE", "Ghost of the Harbor"); ui_st.np_artist = envor("NP_ARTIST", "The Lanterns"); ui_st.np_idx = 2; ui_st.np_n = 7; ui_st.np_sec = 71; ui_st.np_total = 233;
-	static uint16_t big_art[PLAYER_ART_BIG * PLAYER_ART_BIG];	/* SNRGY: an invented gradient cover at the big size */
+	static uint16_t big_art[PLAYER_ART_BIG * PLAYER_ART_BIG];	/* B-Spec: an invented gradient cover at the big size */
 	if (ui_theme) { for (int y = 0; y < PLAYER_ART_BIG; y++) for (int x = 0; x < PLAYER_ART_BIG; x++) { int d = (x - 150) * (x - 150) + (y - 90) * (y - 90); int t = d > 40000 ? 0 : 255 - d * 255 / 40000; big_art[y * PLAYER_ART_BIG + x] = RGB(40 + t * 3 / 4, 55 + t / 2, 72 + t / 6); }
 	  p.art.w = p.art.h = PLAYER_ART_BIG; p.art.px = big_art;
 	  FILE *bf = getenv("BIGART") ? fopen(getenv("BIGART"), "rb") : 0;

@@ -277,7 +277,7 @@ static int wait_key(void)
 
 static void menu_draw(const char *const *items, int n, int sel, const char *note)
 {
-	game_menu_draw(items, n, sel, note, 0);	/* SNRGY look (common/game_i18n.h) */
+	game_menu_draw(items, n, sel, note, 0);	/* B-Spec look (common/game_i18n.h) */
 }
 
 static void game_menu(void)

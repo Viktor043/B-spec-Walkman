@@ -1,4 +1,4 @@
-"""mkfont.py: TTF/OTF -> 4-bit anti-aliased bitmap faces for the player's SNRGY themes and the reader.
+"""mkfont.py: TTF/OTF -> 4-bit anti-aliased bitmap faces for the player's B-Spec themes and the reader.
 
   python tools/mkfont.py --name ui   FONT.ttf                       [--px 18]
   python tools/mkfont.py --name book FONT.ttf[@axis=v,...] [FONT2 ...] [--px 13,15,18,22] [--names A,B,C]

@@ -125,7 +125,7 @@ static int wait_key(void)
 	}
 }
 
-/* BT held 2 s: Resume, Screen, Buttons, Restart, Quit (SNRGY look from common/game_i18n.h) */
+/* BT held 2 s: Resume, Screen, Buttons, Restart, Quit (B-Spec look from common/game_i18n.h) */
 static void game_menu(void)
 {
 	const char *items[5] = { "Resume", 0, 0, "Restart game", "Quit game" };

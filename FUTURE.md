@@ -66,7 +66,7 @@ driver sets a frequency and reads signal strength; ISDB-T isn't broadcast in Eur
 
 - **Radio:** XIAO ESP32S3 + Wio-SX1262 running [Meshtastic](https://meshtastic.org) (EU_868, licence-free, duty cycle
   enforced), talking to the Walkman over a UART (Meshtastic's serial module, text mode first).
-- **Walkman:** a Mesh app in the SNRGY style (message list, the existing on-screen keyboard, node/signal info in the
+- **Walkman:** a Mesh app in the B-Spec style (message list, the existing on-screen keyboard, node/signal info in the
   strip).
 - **UART:** the A82x drives its Bluetooth chip over `/dev/tts/0` through `icx_uart_sw` (with a BT_DET line); the A919
   has no Bluetooth, so its board *may* have that UART on an empty footprint. Unconfirmed until opened. Plan: a probe

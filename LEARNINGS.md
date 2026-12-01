@@ -1,7 +1,7 @@
-# Learnings: Mac install, NW-A91x port, SNRGY UI, reader
+# Learnings: Mac install, NW-A91x port, B-Spec UI, reader
 
 What we found and built on top of the NW-A820 homebrew, from a Mac, across four Walkmans (NW-A829, NW-A828 and
-two NW-A919s). Written for whoever picks this up next. All code is on the `snrgy` branch; the Mac installer and the
+two NW-A919s). Written for whoever picks this up next. All code is on `main`; the Mac installer and the
 A91x support were also offered upstream as PR #3 (`mac-installer` branch).
 
 ## 1. Hardware and firmware
@@ -73,14 +73,14 @@ A91x support were also offered upstream as PR #3 (`mac-installer` branch).
 - **Diagnostics first.** Stage 1 of `install_mac_a910.py` installs a boot.sh that only writes `HB/out/diag.txt`
   (kernel, fb, input, devices) and boots Sony's UI: a safe way to check an untested model before running the player.
 
-## 5. The silver and black looks (Settings > Display > Theme)
+## 5. The Light and Dark looks (Settings > Display > Theme)
 
-Since 2026-11-13 the player has only these two looks (first called SNRGY, B-Spec from 1.1.0) and is English-only (the
-Sony look and the language picker were removed). The code still calls them SNRGY (`SNRGY`, `snrgy_icons.h`).
+Since 2026-11-13 the player has only these two looks, Light and Dark, and is English-only (the Sony look and the
+language picker were removed). In the code: the `BSPEC` macro, `bspec_*` names, `bspec_icons.h`.
 
-- **Art direction** from the SNRGY e-reader project: paper `#E9E6DF`, ink `#1E1E1E` (or reversed), squared type,
+- **Art direction**: paper `#E9E6DF`, ink `#1E1E1E` (or reversed), squared type,
   inverted rounded selection, rules, chevrons, capsule scrollbar, and the E-PLAYER's dot-matrix status display.
-- **The rotation trick.** Every screen still draws Sony's layout (title on top, status bar at the bottom). With a SNRGY
+- **The rotation trick.** Every screen still draws Sony's layout (title on top, status bar at the bottom). With a B-Spec
   theme, the copy to the LCD rotates the frame by `gfx_rot` rows, so the status band, drawn as the dot-matrix strip,
   appears on top. No screen needed relayout; partial flips, slides and screenshots (`gfx_composed`) honour it.
 - **Theme colours are variables** (`ui_pal`), so all old code follows the theme.
@@ -92,7 +92,7 @@ Sony look and the language picker were removed). The code still calls them SNRGY
   then Music, Books, Pods & Audiobooks, Games, Tools, Settings (6 rows of 36 px), on a dithered gradient. As a grid
   (Settings > Display > Home as grid): nine floating icons, Focus, Alarm and Calculator on their own tiles, the
   selected one pulsing. Bluetooth and power live in
-  Settings / the OPTION key. In SNRGY lists the selection pill jumps instead of sliding (the slide's half-way frame
+  Settings / the OPTION key. In B-Spec lists the selection pill jumps instead of sliding (the slide's half-way frame
   showed it across two rows).
 - **Now playing:** the cover at 236 px, counter + play mode under it, the queue below; UP/DOWN browse it while it
   plays (UP above the first song returns to the cover), PLAY jumps, BACK or 8 s idle returns.
@@ -161,7 +161,7 @@ Sony look and the language picker were removed). The code still calls them SNRGY
 
 - Verify the A919's direct DSP mode and the A91x texture remap on the device.
 - Calibrate the A919 battery curve (log a full discharge; the player logs every 5 min).
-- The Mac sync tool (covers pre-sized to 236 px, `._` cleanup, FLAC conversion), a SNRGY EQ screen, PDF via a Mac-side
+- The Mac sync tool (covers pre-sized to 236 px, `._` cleanup, FLAC conversion), an EQ screen, PDF via a Mac-side
   converter.
 - ~~Open-licence fonts~~ (done in 1.1.0).
 - On the device: the 1.1.0 home grid (pulse, floating icons), the compact reading strip, the book fonts at 13 px.

@@ -139,7 +139,7 @@ ZIG=/path/to/zig sh build_all.sh     # builds everything and stages build/HB, re
 Fonts and icons are generated, and the results are committed: `tools/mkfont.py` turns the SIL OFL fonts in
 `fonts/` into `homebrew/common/ui_font.h` (Barlow Semi Condensed SemiBold, 19 px) and `book_font.h` (Literata,
 Charis SIL, Merriweather at 13/15/18/22 px); `tools/mkicons.py` draws the line icons, their 40 px versions and the
-home grid's tilted 3D icons into `snrgy_icons.h`. Run them again only after changing a font or an icon.
+home grid's tilted 3D icons into `bspec_icons.h`. Run them again only after changing a font or an icon.
 
 Each program also has its own `build*.sh` next to its sources. The smaller programs under `homebrew/` (`hello`,
 `keytest`, `keymap`, `lcdtest`, `meter`, `mp3play`, `hid`, `net/pantest`) are the experiments that led to the

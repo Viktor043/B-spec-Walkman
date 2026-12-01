@@ -35,7 +35,7 @@ compiled into `hbplayer`; the faces are not shown or sold under the fonts' names
 | [Charis SIL](https://software.sil.org/charis/) | SIL International | books |
 | [Merriweather](https://github.com/SorkinType/Merriweather) | Sorkin Type | books |
 
-The line icons (`homebrew/common/snrgy_icons.h`) are original, drawn by `tools/mkicons.py`.
+The line icons (`homebrew/common/bspec_icons.h`) are original, drawn by `tools/mkicons.py`.
 
 ## Not included
 
