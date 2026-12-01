@@ -20,8 +20,8 @@
 /* the page: portrait above the status strip, or landscape (PLAY) on the whole screen, 320 x 240, no strip */
 int ui_book_size = 1, ui_book_land, ui_book_font;	/* saved in pos.txt: the zoom (face 2's size), the orientation, the font */
 #define RD_LH gfx_book_line()		/* line pitch of the reader face at the current zoom */
-#define RD_X 12
-#define RD_W ((ui_book_land ? H : W) - 24)
+#define RD_X (!ui_book_land && ui_book_size == 1 ? 7 : 12)	/* portrait, medium size: 7 px sides (2026-12-01), else 12 */
+#define RD_W ((ui_book_land ? H : W) - 2 * RD_X)
 #define RD_INDENT 14			/* first line of a paragraph */
 #define CHARS_PER_MIN 1100		/* reading speed for the time left (~200 words a minute) */
 
@@ -633,7 +633,7 @@ static int load_chapter(int i)
 
 /* landscape: as many lines as the 240 px page height holds with 3 px kept top and bottom, the block centred (one more
  * line at the small and medium sizes than the old fixed 10 / 4 px margins allowed) */
-static int rd_lines(void) { return ui_book_land ? (W - 6) / RD_LH : (BOTTOM_Y - (ui_theme ? 8 : TITLE_H + 6) - 4) / RD_LH; }
+static int rd_lines(void) { return ui_book_land ? (W - 6) / RD_LH : (scr_page_bottom() - (ui_theme ? 8 : TITLE_H + 6) - 4) / RD_LH; }
 static int rd_y0(void) { return ui_book_land ? (W - rd_lines() * RD_LH) / 2 : ui_theme ? 8 : TITLE_H + 6; }
 static int npages(void) { int k = rd_lines(); return (nlines + k - 1) / k; }
 static int page_of(long off) { int l = 0; while (l + 1 < nlines && lines[l + 1].off <= off) l++; return l / rd_lines(); }
@@ -685,12 +685,19 @@ static void draw_page(int page)
 	gfx_face = saved_face; gfx_caps = saved_caps;
 	gfx_landscape = 0;
 	if (ui_book_land) return;
-	/* the strip: CH 3 P 12/40 / book - author / 37% ---- 4H 12M */
+	/* the strip: CH 3 P 12/40 / book - author / 37% ---- 4H 12M; the compact one (portrait, SNRGY) only the page of
+	 * the book: pages estimated from this chapter's bytes per page, so the count holds steady within a chapter */
 	int pct = book_pct(page);
 	long before = 0; for (int i = 0; i < cur_ch; i++) before += bk.ch[i].size;
 	long rest = bk.total - before - (long)(npages() ? (double)page / npages() * bk.ch[cur_ch].size : 0);
 	int mins = (int)(rest * (bk.epub ? 0.6 : 1.0) / CHARS_PER_MIN);
-	snprintf(l1, sizeof l1, ui_lang ? "CH%d P%d/%d" : "CH%d P%d/%d", cur_ch + 1, page + 1, npages());	/* compact: the strip has ~10 letters before the battery */
+	if (ui_strip_compact && npages() > 0 && bk.ch[cur_ch].size > 0 && bk.total > 0) {
+		double bpp = (double)bk.ch[cur_ch].size / npages();
+		int total = (int)(bk.total / bpp + 0.5), cur = (int)((before + page * bpp) / bpp) + 1;
+		if (total < 1) total = 1;
+		if (cur > total) cur = total;
+		snprintf(l1, sizeof l1, "%d/%d", cur, total);
+	} else snprintf(l1, sizeof l1, ui_lang ? "CH%d P%d/%d" : "CH%d P%d/%d", cur_ch + 1, page + 1, npages());	/* compact: the strip has ~10 letters before the battery */
 	snprintf(l2, sizeof l2, "%s%s%s", bk.title, bk.author[0] ? " - " : "", bk.author);
 	if (mins >= 60) snprintf(left, sizeof left, "%dH %02dM", mins / 60, mins % 60); else snprintf(left, sizeof left, "%dM", mins);
 	ui_st.rd_on = 1; ui_st.rd_l1 = l1; ui_st.rd_l2 = l2; ui_st.rd_left = left; ui_st.rd_pct = pct;
@@ -709,7 +716,7 @@ static int cover_ready(void)
 	cov_land = ui_book_land; cov_w = cov_h = 0;
 	long n; char *d = zip_read(bk.cover, &n);
 	if (!d) return 0;
-	int mw = ui_book_land ? H - 16 : W - 16, mh = ui_book_land ? W - 16 : BOTTOM_Y - 16;	/* 8 px of paper around it */
+	int mw = ui_book_land ? H - 16 : W - 16, mh = ui_book_land ? W - 16 : scr_page_bottom() - 16;	/* 8 px of paper around it */
 	if (!image_fit((const unsigned char *)d, (size_t)n, cov_px, mw, mh, &cov_w, &cov_h)) cov_w = cov_h = 0;
 	free(d);
 	if (!cov_w) lg("reader: cover %s not decoded", bk.cover);
@@ -725,7 +732,7 @@ static void draw_cover(void)
 		return;
 	}
 	scr_page(bk.title);
-	int x0 = (W - cov_w) / 2, y0 = (BOTTOM_Y - cov_h) / 2;
+	int x0 = (W - cov_w) / 2, y0 = (scr_page_bottom() - cov_h) / 2;
 	for (int y = 0; y < cov_h; y++) memcpy(fb + (y0 + y) * W + x0, cov_px + y * cov_w, cov_w * 2);
 	snprintf(l2, sizeof l2, "%s%s%s", bk.title, bk.author[0] ? " - " : "", bk.author);
 	ui_st.rd_on = 1; ui_st.rd_l1 = "COVER"; ui_st.rd_l2 = l2; ui_st.rd_left = ""; ui_st.rd_pct = 0;
@@ -778,13 +785,22 @@ static const char *reader_opt_label(int i)
  * turn of the orientation, 3 when the text size changed (lay the chapter out again); size and brightness change in
  * place (the menu stays) */
 static int reader_saved_rot;	/* the strip's rotation outside a landscape page: the menus use it */
+/* the screen for the orientation: landscape = the whole LCD (no strip); portrait = the compact one-row strip (SNRGY),
+ * the page gets the rest; outside the page (menus) the full strip */
+static void rd_screen(int page_on)
+{
+	if (page_on && ui_book_land) { ui_fullscreen = 1; ui_strip_compact = 0; gfx_rot = 0; }
+	else if (page_on && ui_theme) { ui_fullscreen = 0; ui_strip_compact = 1; gfx_rot = STRIP_COMPACT_H; }
+	else { ui_fullscreen = 0; ui_strip_compact = 0; gfx_rot = reader_saved_rot; }
+	gfx_invalidate();
+}
 static int reader_menu_in(int *ch, long *off, int page);
 static int reader_menu(int *ch, long *off, int page)
 {	/* a landscape page owns the whole screen (no rotation): the menus are portrait, the strip on top as everywhere */
-	int land = ui_book_land, rot = gfx_rot;
-	if (land) { ui_fullscreen = 0; gfx_rot = reader_saved_rot; gfx_invalidate(); }
+	int land = ui_book_land;
+	rd_screen(0);
 	int r = reader_menu_in(ch, off, page);
-	if (land && ui_book_land) { ui_fullscreen = 1; gfx_rot = rot; gfx_invalidate(); }	/* (an orientation turn is done by the caller) */
+	if (land == ui_book_land) rd_screen(1);	/* (an orientation turn is done by the caller) */
 	return r;
 }
 static int reader_menu_in(int *ch, long *off, int page)
@@ -848,7 +864,9 @@ static void reader_run(const char *path)
 	cov_land = -1;
 	int on_cover = fresh && cover_ready();	/* a book opened for the first time starts on its cover */
 	ui_keep_awake = 1;	/* the screen stays on while a book is open */
-	if (ui_book_land) { ui_fullscreen = 1; gfx_rot = 0; gfx_invalidate(); }
+	rd_screen(1);
+	if (!ui_book_land) { layout(ctext, clen); if (!nlines) add_line(0, 0, 1, 0); page = page_of(off); }	/* the compact strip: more lines */
+	cov_land = -1;	/* the cover is fitted to the page as it is now */
 	int redraw_strip = 0;
 	for (;;) {
 		if (popup_expired() && redraw_strip) { redraw_strip = 0; redraw = 1; }	/* the volume shown in the strip: the reading lines again */
@@ -865,9 +883,8 @@ static void reader_run(const char *path)
 		}
 		if (turn) {	/* the orientation, at the same place */
 			long here = page * rd_lines() < nlines ? lines[page * rd_lines()].off : 0;
-			ui_book_land = !ui_book_land; ui_fullscreen = ui_book_land;
-			gfx_rot = ui_book_land ? 0 : saved_rot;
-			gfx_invalidate();
+			ui_book_land = !ui_book_land;
+			rd_screen(1);
 			layout(ctext, clen);
 			if (!nlines) add_line(0, 0, 1, 0);
 			page = page_of(here);
@@ -910,9 +927,8 @@ static void reader_run(const char *path)
 				page = page_of(here);
 			} else if (r == 2) {	/* the orientation, at the same place */
 				long here = page * rd_lines() < nlines ? lines[page * rd_lines()].off : 0;
-				ui_book_land = !ui_book_land; ui_fullscreen = ui_book_land;
-				gfx_rot = ui_book_land ? 0 : saved_rot;
-				gfx_invalidate();
+				ui_book_land = !ui_book_land;
+				rd_screen(1);
 				layout(ctext, clen);
 				if (!nlines) add_line(0, 0, 1, 0);
 				page = page_of(here);
@@ -925,7 +941,7 @@ static void reader_run(const char *path)
 	pos_put(bk.path, cur_ch, nlines ? lines[page * rd_lines() < nlines ? page * rd_lines() : 0].off : 0, book_pct(page));
 	ui_st.rd_on = 0;
 	ui_keep_awake = 0;
-	if (ui_fullscreen) { ui_fullscreen = 0; gfx_rot = saved_rot; gfx_invalidate(); }
+	rd_screen(0);
 	free(ctext); ctext = 0; free(lines); lines = 0; nlines = lines_cap = 0;
 	book_free(&bk);
 }

@@ -249,8 +249,35 @@ int scr_strip_marquee(double t)
 	strip_scroll = ph < 2.0 ? 0 : (int)((ph - 2.0) * 10);
 	return strip_scroll != old;
 }
+/* the compact strip (the reader in portrait): the band is STRIP_COMPACT_H px at the bottom of the back buffer (shown on
+ * top with gfx_rot = STRIP_COMPACT_H), 4 px of border, one row of 5 dots, 4 px: page / pages, battery, clock */
+int ui_strip_compact;
+static void dm_flush_compact(void)
+{
+	int y0 = H - STRIP_COMPACT_H, dy = y0 + 4;
+	gfx_fill(0, y0, W, STRIP_COMPACT_H, th_strip);
+	for (int y = y0; y < H; y += 2) {
+		uint16_t *d = fb + y * W;
+		for (int x = 0; x < 120; x++) d[x * 2] = th_dotoff;
+	}
+	for (int y = 0; y < 5; y++) for (int x = 0; x < 120; x++) {
+		uint16_t *d = fb + (dy + y * 2) * W + x * 2;
+		if (!dm_on[y][x]) { d[0] = th_dotoff; continue; }
+		d[0] = th_dot; d[1] = RGB(0x40, 0x40, 0x42);
+	}
+	if (ui_strip_flash > 0) {
+		int f = ui_strip_flash > 256 ? 256 : ui_strip_flash;
+		for (int y = y0; y < H; y++) { uint16_t *d = fb + y * W; for (int x = 0; x < W; x++) d[x] = lighten565(d[x], f); }
+	}
+}
 static void strip_draw(int vol, int volmax)
 {
+	if (ui_strip_compact) {	/* one row: what the reader shows (or the volume while it changes), battery, clock */
+		char v[12]; if (vol >= 0) snprintf(v, sizeof v, "VOL %02d", vol);
+		dm_status_row(vol >= 0 ? v : ui_st.rd_on ? ui_st.rd_l1 : 0);
+		dm_flush_compact();
+		return;
+	}
 	dm_status_row(0);
 	char line[160] = "";
 	strip_line(line, sizeof line);
@@ -296,6 +323,7 @@ static void strip_draw(int vol, int volmax)
 	dm_flush();
 }
 void scr_strip(void) { if (SNRGY) strip_draw(-1, 0); }
+int scr_page_bottom(void) { return SNRGY && ui_strip_compact ? H - STRIP_COMPACT_H : BOTTOM_Y; }
 void scr_aod(void)
 {
 	gfx_fill(0, 0, W, BOTTOM_Y, 0);
@@ -1784,7 +1812,7 @@ void scr_pod_show(const char *name, const char *author, const char *info, struct
 
 void scr_page(const char *title)
 {
-	if (SNRGY) { bg_fill(0, 0, W, BOTTOM_Y, 0); return; }
+	if (SNRGY) { bg_fill(0, 0, W, scr_page_bottom(), 0); return; }
 	background(); title_bar(title);
 }
 void scr_page_status(const char *text) { bottom_bar(BB_TEXT, text, C_WHITE); }
