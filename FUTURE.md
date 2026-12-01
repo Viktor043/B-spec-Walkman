@@ -1,7 +1,7 @@
 # Future projects and ideas
 
 Ideas researched or discussed but not built yet, with what we know so far. Companion to [LEARNINGS.md](LEARNINGS.md)
-(what was built and learned). Status as of 2026-11-17.
+(what was built and learned). Status as of 2026-12-01 (release 1.1.0).
 
 ## 1. USB audio: the Walkman as a USB sound card for a computer (A82x first)
 
@@ -115,18 +115,19 @@ What works instead, best first:
 
 ## 5. Player and UI ideas
 
-## 5. Player and UI ideas
-
 - **PDF:** too heavy to render on the Walkman; a Mac-side converter (text/reflow into the reader, page images for scans).
 - **Mac sync tool:** copy music/books/podcasts, strip `._` files, pre-size covers to 236 px, convert hi-res FLAC.
-- **SNRGY EQ screen** (dot-matrix bars), AutoEQ headphone presets, a battery-cost hint.
-- **SNRGY games screen** with cover art.
+- **EQ screen** (dot-matrix bars), a battery-cost hint. (AutoEq headphone correction: done, `H:\HB\headphones.txt`.)
+- ~~Games screen with cover art~~: done in 1.1.0 (the games grid, a `Name.jpg` per game).
 - **Marquee and refresh:** the strip already scrolls; measure the every-second refresh's battery cost.
-- **Open-licence fonts** (instead of DIN Alternate / Georgia) for anything shared beyond prototypes.
+- ~~Open-licence fonts~~: done in 1.1.0 (Barlow Semi Condensed; Literata, Charis SIL, Merriweather for books).
+- **Extended storage** (announced on the site as an upcoming mod): more room than the original 8 / 16 GB. To work out:
+  the flash part and its interface on each board, what the bootloader and Sony's firmware expect.
 
 ## 6. Verification and calibration still to do
 
 - A919: the DSP direct mode (look for `direct` in `HB/out/player_log.txt` after playing an MP3), the texture remap on
   the real screen, the battery curve (log a full discharge; the player logs every 5 min).
 - A828: charge it; it fell back to Sony's UI after a start at 1–5 % battery.
-- Upstream: PR #3 (Mac installer + A91x) is open; the SNRGY work lives on the `snrgy` branch.
+- Upstream: PR #3 (Mac installer + A91x) is open on manuaguirre9/nw-a820-homebrew; B-Spec continues here.
+- Windows: a signed one-file installer `.exe` for the releases (needs a Windows machine for PyInstaller).

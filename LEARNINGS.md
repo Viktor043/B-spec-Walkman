@@ -73,9 +73,10 @@ A91x support were also offered upstream as PR #3 (`mac-installer` branch).
 - **Diagnostics first.** Stage 1 of `install_mac_a910.py` installs a boot.sh that only writes `HB/out/diag.txt`
   (kernel, fb, input, devices) and boots Sony's UI: a safe way to check an untested model before running the player.
 
-## 5. The SNRGY looks (Settings > Display > Theme: silver / black)
+## 5. The silver and black looks (Settings > Display > Theme)
 
-Since 2026-11-13 the player is SNRGY-only and English-only (the Sony look and the language picker were removed).
+Since 2026-11-13 the player has only these two looks (first called SNRGY, B-Spec from 1.1.0) and is English-only (the
+Sony look and the language picker were removed). The code still calls them SNRGY (`SNRGY`, `snrgy_icons.h`).
 
 - **Art direction** from the SNRGY e-reader project: paper `#E9E6DF`, ink `#1E1E1E` (or reversed), squared type,
   inverted rounded selection, rules, chevrons, capsule scrollbar, and the E-PLAYER's dot-matrix status display.
@@ -88,14 +89,17 @@ Since 2026-11-13 the player is SNRGY-only and English-only (the Sony look and th
   second from `idle_tick` (or every 5 s in "calm" mode), the marquee ticked from the key wait loop.
 - **Always-on display:** after the timeout everything goes black but the strip, at the lowest backlight step.
 - **Home:** RESUME as the header (Leica red; white on its pill when focused; UP from the first row, the list loops),
-  then Music, Audiobooks, Books, Podcasts, Games, Focus, Settings (7 rows of 35 px). Bluetooth and power live in
+  then Music, Books, Pods & Audiobooks, Games, Tools, Settings (6 rows of 36 px), on a dithered gradient. As a grid
+  (Settings > Display > Home as grid): nine floating icons, Focus, Alarm and Calculator on their own tiles, the
+  selected one pulsing. Bluetooth and power live in
   Settings / the OPTION key. In SNRGY lists the selection pill jumps instead of sliding (the slide's half-way frame
   showed it across two rows).
 - **Now playing:** the cover at 236 px, counter + play mode under it, the queue below; UP/DOWN browse it while it
   plays (UP above the first song returns to the cover), PLAY jumps, BACK or 8 s idle returns.
-- **Fonts are not in the repo.** `tools/mkfont.py` turns a TTF into 4-bit bitmap faces (`ui_font.h`; `book_font.h`
-  with several sizes). Prototype builds used DIN Alternate Bold and Georgia (Apple fonts: fine locally, not to
-  redistribute). Characters a face lacks fall back to Sony's font. Mockups and renders: `reference/snrgy-ui/`.
+- **Fonts.** `tools/mkfont.py` turns TTFs into 4-bit bitmap faces (`ui_font.h`; `book_font.h` with several fonts and
+  sizes). Prototype builds used DIN Alternate Bold and Georgia (Apple fonts, never committed); since 1.1.0 the build
+  uses SIL OFL fonts committed in `fonts/` (Barlow Semi Condensed; Literata, Charis SIL, Merriweather) and the
+  generated headers are in the repo. Characters a face lacks fall back to Sony's font.
 - **Leaving a face set is a bug.** Any code that switches `gfx_face`/`gfx_caps` to measure text must restore them:
   the reader once left the book face on and every menu turned to Georgia.
 
@@ -130,10 +134,28 @@ Since 2026-11-13 the player is SNRGY-only and English-only (the Sony look and th
   chapters at "CHAPTER"/"Capítulo" lines. `reader_test` (`-DREADER_HOST`) checks parsing on the Mac.
 - **Map typographic characters** (curly quotes, dashes, bullets, ™, œ, ligatures, invisible spaces) to what the faces
   have, in both EPUB and TXT: otherwise they show as "?". A scan of the test books now finds nothing above Latin-1.
-- Keys: UP/DOWN pages, LEFT/RIGHT brightness, PLAY portrait ↔ full-screen landscape (text drawn turned 90°, strip
-  hidden), VOL keys stay volume, OPTION chapters/bookmarks. Text size: Settings > Display > Book text size. The screen
-  never sleeps while a book is open. Positions and bookmarks: `/var/hb/books.txt`.
+- Keys: UP/DOWN pages, LEFT/RIGHT brightness, VOL keys stay volume, PLAY the playback key; OPTION: chapters,
+  bookmarks, text size, font, brightness, orientation (landscape: full screen, text turned 90°, UP/DOWN back to
+  portrait). Portrait shows a one-row strip (page of the book, battery, clock). Text size and font are also in
+  Settings > Display. The screen never sleeps while a book is open. Positions and bookmarks: `/var/hb/books.txt`.
 - Test content: public-domain books (Project Gutenberg) and freely licensed games (Libbet, µCity Advance, Freedoom).
+
+## 7b. B-Spec 1.1 (2026-11-30 / 12-01)
+
+- **No FPU.** The ARM926 has no floating point: anything per-pixel in floats (a perspective warp of nine icons) is
+  far too slow per frame. Render it on the Mac (`tools/mkicons.py`) and only blend on the device; keep runtime math
+  integer.
+- **The LCD smears thin offset contours.** A darker copy of an icon 2 px behind it (a 3D "side") read as a double
+  image and made people dizzy; so do large dimmed-grey areas. One crisp shape per icon, steep anti-aliasing edges.
+- **RGB565 bands dark gradients** (one green step every ~24 rows). A 4 × 4 ordered (Bayer) dither in the backdrop fixes it.
+- **The grid geometry**: 4 columns of 60 px fill the 240 px width; 4 rows (240 px) + a 34 px caption fill the 274 px
+  above the strip exactly, so the 4 × 4 grid has no title bar. Covers are 56 px (the cover cache keys on the size).
+- **Fonts**: DIN Alternate has no U+00B7 (·): the firmware draws a 3 px dot. Barlow Semi Condensed at 19 px has the
+  13 px capitals DIN had at 18, so layouts kept their size. Variable fonts: pin the weight (Merriweather's default is
+  300) and let the optical-size axis follow the pixel size.
+- **The strip's height is the rotation.** `gfx_rot` (46) both moves the strip band to the top and sets the content
+  height; the reader's one-row strip is `gfx_rot = 18` with the page running down to `scr_page_bottom()`.
+- **Partial redraws**: `gfx_flip_rect` maps rows through the rotation, so animating one home tile only redraws its cell.
 
 ## 8. Open items
 
@@ -141,6 +163,7 @@ Since 2026-11-13 the player is SNRGY-only and English-only (the Sony look and th
 - Calibrate the A919 battery curve (log a full discharge; the player logs every 5 min).
 - The Mac sync tool (covers pre-sized to 236 px, `._` cleanup, FLAC conversion), a SNRGY EQ screen, PDF via a Mac-side
   converter.
-- Open-licence fonts for anything shared beyond prototypes.
+- ~~Open-licence fonts~~ (done in 1.1.0).
+- On the device: the 1.1.0 home grid (pulse, floating icons), the compact reading strip, the book fonts at 13 px.
 
 Future projects and ideas (USB audio, USB-C, LoRa mesh, AirPods, UI ideas): see [FUTURE.md](FUTURE.md).

@@ -1,25 +1,36 @@
-# SNRGY Walkman
+# B-Spec
 
-Custom firmware for the Sony Walkman **NW-A820** (NW-A829/A828) and **NW-A910** (NW-A919) series: a music,
-audiobook, book and game player with the SNRGY look (silver and black themes), running alongside Sony's own UI.
+Free, open-source firmware for the Sony Walkman **NW-A820** (NW-A829/A828) and **NW-A910** (NW-A919) series: a music,
+audiobook, book and game player with a silver and a black look, running alongside Sony's own UI.
+
+**Site:** [bspec.download](https://bspec.download) · **Download:** [Releases](https://github.com/Viktor043/B-spec-Walkman/releases/latest)
 
 Based on [nw-a820-homebrew](https://github.com/manuaguirre9/nw-a820-homebrew) by Manuel Aguirre (GPL-2.0), which
 did the original firmware hook, player, DSP and emulator work. This repository continues from it as its own project.
 
-> **Status: experimental.** In daily use on an NW-A829, an NW-A828 and two NW-A919s.
+> **Status: release 1.1.0.** In daily use on an NW-A829, an NW-A828 and two NW-A919s. The NW-A91x path is
+> experimental (see below).
 
 ## What it does
 
 - **Drag-and-drop music**: MP3, FLAC (up to 24-bit, resampled to 44.1 kHz), AAC/M4A and non-DRM ATRAC straight from
-  the drive. Gapless MP3, ReplayGain, cover art, lyrics (`.lrc`), equalizers and Sony's DSP effects.
+  the drive. Gapless MP3, ReplayGain, cover art, lyrics (`.lrc`), equalizers, crossfeed, AutoEq headphone correction
+  and Sony's DSP effects.
+- **Library**: songs, artists, albums, years by decade, a custom order (`Music/.custom-order`), recently added, most
+  played and history. Sort any list (A–Z, recently added, year) from its OPTION menu; letter jump on a held UP/DOWN.
+- **Queue**: play next / add to queue for a song, an album or an artist; a queue screen to jump, reorder and remove.
+- **Grid view**: the home screen as nine floating icons (Settings > Display > Home as grid); albums, decades, Pods &
+  Audiobooks, books and games as 4 × 4 grids of covers with a scrolling caption (OPTION > Show as grid in each).
 - **Pods & Audiobooks**: one folder per book or show in `Audiobooks` (or `Podcasts`); resume per file, speed
   0.75–2× with pitch kept, silence trimming, voice boost, chapters, sleep timer.
-- **Books**: EPUB and TXT reader, four text sizes, portrait or landscape.
-- **Games**: Game Boy / Color (gnuboy), NES (agnes), GBA (gpSP), Doom (doomgeneric).
+- **Books**: EPUB and TXT reader, four text sizes, three fonts (Literata, Charis SIL, Merriweather), portrait with a
+  one-row status strip or full-screen landscape; books open on their cover.
+- **Games**: Game Boy / Color (gnuboy), NES (agnes), GBA (gpSP), Doom (doomgeneric). A `Name.jpg` next to a game (its
+  title screen) is its tile in the games grid.
 - **Tools**: Focus timer with background noise, alarm (through the headphones: the Walkmans have no speaker),
   calculator.
-- **SNRGY interface**: status strip with an always-on mode, contextual OPTION menus, an (i) explanation for every
-  setting, OPTION as the power key. English only.
+- **Interface**: a dot-matrix status strip with an always-on mode, contextual OPTION menus, an (i) explanation for
+  every setting, OPTION as the power key. Barlow Semi Condensed throughout. English only.
 - **NW-A919 notification light**: breathes while charging, steady when charged, blinks for the alarm, the end of a
   Focus session and low battery.
 - **Bluetooth audio** (A2DP) on the A82x.
@@ -55,19 +66,26 @@ Sony, and patch it on your own computer.
 > can be put back at any time, but you do this at your own risk. Charge the battery first and don't unplug the
 > Walkman while it updates.
 
-On a Mac, use `firmware/install_mac.py` (A82x) or `firmware/install_mac_a910.py` (A91x): see
-[macOS and the NW-A91x](#macos-and-the-nw-a91x-nw-a916a918a919). On Windows:
+Download the zip for your computer from the [latest release](https://github.com/Viktor043/B-spec-Walkman/releases/latest)
+and follow its `INSTALL.txt`:
 
-1. Build **`Walkman-Homebrew-Installer.exe`** with `python firmware\build_installer.py` (or use the original
-   project's [releases](https://github.com/manuaguirre9/nw-a820-homebrew/releases), which predate the SNRGY work).
-2. Open it. Windows will probably show a blue **"Windows protected your PC"** box, because the program isn't signed
-   with a paid certificate: click **More info**, then **Run anyway**.
-3. Connect the Walkman with its USB cable, in Sony's normal mode. The window finds it by itself and shows the model
-   and firmware.
-4. Tick the battery box and press the button. If your Walkman has an older firmware than Sony's last one (1.02), the
+- **`B-Spec-…-mac.zip`**: `firmware/install_mac.py` for the NW-A82x, `firmware/install_mac_a910.py` for the NW-A91x
+  (see [macOS and the NW-A91x](#macos-and-the-nw-a91x-nw-a916a918a919)). Needs a Python venv with `pyusb`,
+  `libusb-package` and `cryptography`, and runs with `sudo`.
+- **`B-Spec-…-windows.zip`** (NW-A82x): the installer window, run with Python 3 and `cryptography`
+  (`py firmware\installer_gui.py`). A one-file `.exe` can be built on Windows with `python firmware\build_installer.py`
+  (`pip install pyinstaller`); the release has none yet.
+- **`B-Spec-…-HB.zip`**: just the `HB` folder, to update a Walkman that already has B-Spec (replace `H:\HB`).
+
+With the installer window:
+
+1. Connect the Walkman with its USB cable, in Sony's normal mode. The window finds it by itself and shows the model
+   and firmware. (A one-file `.exe` that isn't signed makes Windows show **"Windows protected your PC"**: **More
+   info**, then **Run anyway**.)
+2. Tick the battery box and press the button. If your Walkman has an older firmware than Sony's last one (1.02), the
    button first says **Step 1: update to 1.02**; after that it says **Install**. About two minutes each.
-5. When it says *Done*, unplug the Walkman. Hold **HOME for 3 seconds** to open the player (it asks for the
-   language the first time); HOME for 3 seconds again goes back to Sony's Walkman.
+3. When it says *Done*, unplug the Walkman: it starts in B-Spec. **Settings > Switch to Sony's Walkman** goes to
+   Sony's UI; **HOME + VOL−** held for 2 s there comes back.
 
 The installer downloads Sony's official updater from Sony, takes the firmware out of it and patches it on your
 computer; every step is checked against known MD5s (the patched firmware is byte-for-byte the one tested on the
@@ -118,6 +136,11 @@ You need [Zig 0.15.2](https://ziglang.org/download/) (set `ZIG` to its path if i
 ZIG=/path/to/zig sh build_all.sh     # builds everything and stages build/HB, ready to copy to H:\HB
 ```
 
+Fonts and icons are generated, and the results are committed: `tools/mkfont.py` turns the SIL OFL fonts in
+`fonts/` into `homebrew/common/ui_font.h` (Barlow Semi Condensed SemiBold, 19 px) and `book_font.h` (Literata,
+Charis SIL, Merriweather at 13/15/18/22 px); `tools/mkicons.py` draws the line icons, their 40 px versions and the
+home grid's tilted 3D icons into `snrgy_icons.h`. Run them again only after changing a font or an icon.
+
 Each program also has its own `build*.sh` next to its sources. The smaller programs under `homebrew/` (`hello`,
 `keytest`, `keymap`, `lcdtest`, `meter`, `mp3play`, `hid`, `net/pantest`) are the experiments that led to the
 player; they are kept for reference.
@@ -133,7 +156,10 @@ ZIG=/path/to/zig python homebrew/tests/run_tests.py [path/to/gemini/res]
 
 On the PC, no Walkman needed: unit tests of the player's logic (podcast directory parser, file names, battery curve,
 keyboard layout), every screen rendered with a check that no non-English text is left, and the device build. The screen renders
-need Sony's resources (`/usr/local/share/gemini/res` from the firmware); without them that part is skipped.
+need Sony's resources (`/usr/local/share/gemini/res` from the firmware); without them that part is skipped. The silver
+and black looks need none: `homebrew/hbplayer/shots.c` built for the Mac (`cc -DHB_PC -DREADER_SHOT -DCTX_SHOT …`)
+renders every screen of them, as on bspec.download (`NP_TITLE`, `NP_ARTIST`, `BIGART`, `GAMEART` set the sample
+content).
 
 On the Walkman (connected as `H:`):
 
@@ -165,7 +191,7 @@ yet, so please wait for a release that says so. What we know:
 
 If you have one, or another Walkman you'd like to see supported, and want to help: open the installer with the Walkman
 connected and press **Save report** (it only reads information and changes nothing). It saves `Walkman-report.txt`
-on your Desktop and offers to open the [report form](https://github.com/manuaguirre9/nw-a820-homebrew/issues/new?template=walkman-report.yml);
+on your Desktop and offers to open the [report form](https://github.com/Viktor043/B-spec-Walkman/issues/new?template=walkman-report.yml);
 drag the file into it.
 
 ## macOS and the NW-A91x (NW-A916/A918/A919)
@@ -208,6 +234,8 @@ sudo VENV/bin/python firmware/install_mac_a910.py --uninstall  # Sony's official
 | `homebrew/third_party/` | Upstream libraries (see [THIRD_PARTY.md](THIRD_PARTY.md)) |
 | `research/` | DSP and UI reverse-engineering notes and tools |
 | `tools/podsync/` | Podcast sync from the PC |
+| `tools/mkfont.py`, `tools/mkicons.py` | Font and icon generators (see Building) |
+| `fonts/` | The SIL OFL fonts and their licences (`fonts/licenses/`) |
 | `docs/` | Firmware notes and the project log (from the original project) |
 
 ## Credits
@@ -222,6 +250,7 @@ sudo VENV/bin/python firmware/install_mac_a910.py --uninstall  # Sony's official
 ## License
 
 GPL-2.0-or-later (see [LICENSE](LICENSE)); third-party code keeps its own licence ([THIRD_PARTY.md](THIRD_PARTY.md)).
+The fonts are SIL Open Font License 1.1 ([fonts/licenses](fonts/licenses)).
 The `hbplayer` binary also contains sonic (Apache-2.0), so a built `hbplayer` as a whole is distributed under
 GPL-3.0; gnuboy, gpSP and Doom are GPL-2.0.
 Sony, Walkman, ATRAC and SonicStage are trademarks of Sony. This project is not affiliated with Sony.

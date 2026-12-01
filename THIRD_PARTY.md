@@ -22,6 +22,21 @@ its upstream licence file. Changes made for the Walkman are listed here and, ins
 
 gpSP ships the open-source GBA BIOS by Normmatt (`third_party/gpsp/bios/`), so no Nintendo BIOS is needed.
 
+## Fonts
+
+All SIL Open Font License 1.1; the font files and their licences are in `fonts/` and `fonts/licenses/`.
+`tools/mkfont.py` turns them into 4-bit bitmap faces (`homebrew/common/ui_font.h`, `book_font.h`), which are
+compiled into `hbplayer`; the faces are not shown or sold under the fonts' names.
+
+| Font | Designer | Used for |
+|---|---|---|
+| [Barlow Semi Condensed](https://github.com/jpt/barlow) SemiBold | Jeremy Tribby | the interface (19 px) |
+| [Literata](https://github.com/googlefonts/literata) | TypeTogether | books (default) |
+| [Charis SIL](https://software.sil.org/charis/) | SIL International | books |
+| [Merriweather](https://github.com/SorkinType/Merriweather) | Sorkin Type | books |
+
+The line icons (`homebrew/common/snrgy_icons.h`) are original, drawn by `tools/mkicons.py`.
+
 ## Not included
 
 - **Anything from Sony's firmware.** The firmware tools start from the official updater, downloaded from Sony, and
