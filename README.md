@@ -8,7 +8,7 @@ audiobook, book and game player with a silver and a black look, running alongsid
 Based on [nw-a820-homebrew](https://github.com/manuaguirre9/nw-a820-homebrew) by Manuel Aguirre (GPL-2.0), which
 did the original firmware hook, player, DSP and emulator work. This repository continues from it as its own project.
 
-> **Status: release 1.1.0.** In daily use on an NW-A829, an NW-A828 and two NW-A919s. The NW-A91x path is
+> **Status: release 1.1.1.** In daily use on an NW-A829, an NW-A828 and two NW-A919s. The NW-A91x path is
 > experimental (see below).
 
 ## What it does
