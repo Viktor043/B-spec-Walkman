@@ -14,7 +14,7 @@ import fwtrig
 VERSION = I.VERSION
 JP_PIDS = ('035D', '0324')	# NW-A82x mass storage / rescue mode
 INTL_PIDS = ('035B', '035C')	# NWZ-A82x (MTP)
-REPORT_URL = 'https://github.com/manuaguirre9/nw-a820-homebrew/issues/new?template=walkman-report.yml'
+REPORT_URL = 'https://github.com/Viktor043/B-spec-Walkman/issues/new?template=walkman-report.yml'
 
 ES = (ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3ff) == 0x0a
 T = {
