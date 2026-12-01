@@ -228,6 +228,8 @@ int main(int argc, char **argv)
 		save("21_libro");
 		static const char *sample = "\1Chapter One\nThe clock above the harbour office had run four minutes slow for as long as anyone in the town could remember, and nobody had ever thought to correct it. The ferries kept their own time, the fishermen kept the tide's, and the children kept whatever time the bells at the school decided to keep.";
 		ui_book_size = 3; reader_shot("The Harbour Clock", "M. Ostberg", sample); save("21c_libro_grande");
+		{ static char longer[2048]; snprintf(longer, sizeof longer, "%s %s %s", sample, "Ines noticed it on the first morning, standing on the quay with her suitcase between her feet. She checked her watch twice, then a third time, and finally decided the clock was right and the rest of the world was hurrying.", "It suited her. She had come here to be a little behind, and the town seemed happy to let her.");
+		  ui_book_size = 1; reader_shot("The Harbour Clock", "M. Ostberg", longer); save("21f_libro_medio_lleno"); }
 		ui_book_size = 1; ui_book_font = 1; reader_shot("The Harbour Clock", "M. Ostberg", sample); save("21d_libro_charis");
 		ui_book_font = 2; reader_shot("The Harbour Clock", "M. Ostberg", sample); save("21e_libro_merriweather"); ui_book_font = 0;
 		ui_strip_compact = 0; gfx_rot = rot_keep;
